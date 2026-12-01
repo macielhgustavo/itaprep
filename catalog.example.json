@@ -1,0 +1,40 @@
+{
+  "lessons": [
+    {
+      "id": "aritmetica",
+      "title": "Divisibilidade",
+      "subject": "Matemática",
+      "topic": "Matemática básica",
+      "subtopic": "Aritmética",
+      "minutes": 8,
+      "explanation": "Um inteiro é divisível por 3 se a soma dos seus algarismos é divisível por 3."
+    }
+  ],
+  "summaries": [
+    {
+      "slug": "regra-de-divisibilidade",
+      "lessonId": "aritmetica",
+      "title": "Regra de divisibilidade por 3",
+      "subject": "Matemática",
+      "topic": "Matemática básica",
+      "minutes": 2,
+      "text": "A soma dos algarismos de 246 é 12. Portanto, 246 é divisível por 3."
+    }
+  ],
+  "questions": [
+    {
+      "id": "divisibilidade-01",
+      "lessonId": "aritmetica",
+      "subject": "Matemática",
+      "topic": "Matemática básica",
+      "subtopic": "Aritmética",
+      "difficulty": "Fácil",
+      "exam": "Autoral",
+      "year": 2026,
+      "prompt": "Qual dos números é divisível por 3?",
+      "options": ["102", "103", "104", "106"],
+      "answer": 0,
+      "explanation": "A soma 1 + 0 + 2 é igual a 3."
+    }
+  ]
+}
