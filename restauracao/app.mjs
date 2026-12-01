@@ -1,10 +1,25 @@
 import { buildCatalog, checkedQuestions, normalize } from './model.mjs';
+import { addDays, emptyStudy, monday, reviewsFor, today, validateTask } from './study.mjs';
+import { dashboard, performance, revisions, schedule, taskDialog } from './desk.mjs';
+import { esc as mark, empty, icon, pageHeading } from './ui.mjs';
+
+const sections = {
+  inicio:['Visão geral','home'], cronograma:['Cronograma','calendar'], revisoes:['Revisões','review'],
+  aulas:['Aulas','play'], questoes:['Questões','questions'], apostilas:['Apostilas','book'],
+  desempenho:['Desempenho','chart'], importar:['Meu acervo','upload'],
+};
+const nav = document.querySelector('#nav');
+const dialog = document.querySelector('#task-dialog');
+const menu = document.querySelector('#menu');
+for (const placeholder of document.querySelectorAll('[data-symbol]')) placeholder.innerHTML = icon(placeholder.dataset.symbol);
+nav.innerHTML = [['Estudo','inicio','cronograma','revisoes','desempenho'],['Biblioteca','aulas','questoes','apostilas','importar']]
+  .map(([name,...items])=>`<div class="nav-group"><span>${name}</span>${items.map(route=>`<a href="#${route}">${icon(sections[route][1])}<span>${sections[route][0]}</span></a>`).join('')}</div>`).join('');
+
 
 const view = document.querySelector('#view');
 const status = document.querySelector('#status');
-const mark = value => String(value ?? '').replace(/[&<>"']/g, key => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[key]);
 const allowVideo = file => /\.(mp4|webm)$/i.test(file.name) && ['', 'video/mp4', 'video/webm'].includes(file.type);
-const state = { area:'aulas', query:'', module:null, lesson:null, mediaUrl:null, data:{ groups:[], documents:[] }, questions:[], progress:{} };
+const state = { area:'inicio', query:'', module:null, lesson:null, mediaUrl:null, data:{ groups:[], documents:[] }, questions:[], progress:{}, study:emptyStudy(), week:null, selected:null, reviewFilter:'pendentes', questionGroup:'' };
 const db = new Promise((resolve, reject) => {
   const open = indexedDB.open('bbf-recuperacao', 1);
   open.onupgradeneeded = () => { open.result.createObjectStore('data'); open.result.createObjectStore('videos'); };
@@ -65,8 +80,7 @@ async function importFiles(files) {
   state.data = data;
   state.module = null;
   state.lesson = null;
-  state.area = 'aulas';
-  await render();
+  navigate('aulas');
   notify(data.groups.length + ' módulos, ' + allLessons(data).length + ' aulas e ' + questions.length + ' questões vinculadas.');
 }
 
@@ -103,7 +117,7 @@ function showImports() {
 }
 
 function searchBox(label) {
-  return '<label class="file-label">'+label+'<input type="search" id="search" value="'+mark(state.query)+'"></label><div id="results"></div>';
+  return '<label class="search-box">'+icon('search')+'<span class="sr-only">'+label+'</span><input type="search" id="search" placeholder="'+label+'" value="'+mark(state.query)+'"></label><div id="results"></div>';
 }
 
 function filterCatalog() {
@@ -111,13 +125,13 @@ function filterCatalog() {
   const query = normalize(state.query.trim());
   if (state.area === 'apostilas') {
     const docs = state.data.documents.map(group=>({ ...group, items:group.items.filter(item=>normalize(group.area+' '+item.title).includes(query))})).filter(group=>group.items.length);
-    results.innerHTML = docs.length ? docs.map(group=>'<section class="panel"><h2>'+mark(group.area)+'</h2><ul>'+group.items.map(item=>'<li><a href="'+mark(item.href)+'" target="_blank" rel="noopener noreferrer">'+mark(item.title)+'</a></li>').join('')+'</ul></section>').join('') : '<p>Nenhuma apostila neste recorte.</p>';
+    results.innerHTML = docs.length ? docs.map(group=>'<section class="panel padded"><h2>'+mark(group.area)+'</h2><ul class="document-list">'+group.items.map(item=>'<li><a href="'+mark(item.href)+'" target="_blank" rel="noopener noreferrer">'+mark(item.title)+icon('external')+'</a></li>').join('')+'</ul></section>').join('') : '<p>Nenhuma apostila neste recorte.</p>';
     return;
   }
   const groups = state.data.groups.filter(group => normalize(group.title+' '+group.section).includes(query) ||
     group.items.some(item=>normalize(item.title).includes(query)));
   results.innerHTML = groups.length ? [...new Set(groups.map(group=>group.section))].map(section=>'<section class="category"><h2>'+mark(section)+'</h2><div class="grid">'+
-    groups.filter(group=>group.section===section).map(group=>'<button data-module="'+mark(group.id)+'"><strong>'+mark(group.title)+'</strong><small>'+group.items.length+' aulas</small></button>').join('')+'</div></section>').join('')
+    groups.filter(group=>group.section===section).map(group=>'<button class="module-card" data-module="'+mark(group.id)+'"><span class="symbol">'+icon('play')+'</span><strong>'+mark(group.title)+'</strong><small>'+group.items.filter(item=>state.progress[item.key]).length+' / '+group.items.length+' aulas concluídas</small></button>').join('')+'</div></section>').join('')
     : '<p>Nenhum módulo neste recorte.</p>';
 }
 
@@ -127,11 +141,13 @@ const currentLesson = () => currentGroup()?.items.find(item=>item.key===state.le
 async function showLesson() {
   const group = currentGroup();
   const lesson = currentLesson();
+  const visit = renderVersion;
   const local = lesson ? await entry('videos',lesson.key) : null;
+  if (visit !== renderVersion) return;
   const display = !lesson ? '' : local
     ? '<video class="video" id="local-video" controls preload="metadata"></video>'
     : lesson.video ? '<iframe class="video" title="Vídeo da aula no Drive" loading="lazy" referrerpolicy="no-referrer" src="'+mark(lesson.video)+'" allowfullscreen></iframe>'
-      : '<p>Vincule o MP4 ou WebM desta aula para reproduzir aqui.</p>';
+      : empty('play','Vídeo não vinculado','Selecione o MP4 ou WebM desta aula.');
   if (local) state.mediaUrl = URL.createObjectURL(local);
   const body = lesson ? '<p class="eyebrow">'+mark(group.section)+' / '+mark(group.title)+'</p><h2>'+mark(lesson.title)+'</h2>'+display+
     '<div class="actions">'+(lesson.video ? link(lesson.video.replace(/\/preview$/,'/view'),'Abrir no Drive') : '')+(lesson.source ? link(lesson.source,'Abrir no BBF') : '')+
@@ -140,44 +156,182 @@ async function showLesson() {
     (lesson.filename?'<p class="muted">Arquivo original · '+mark(lesson.filename)+'</p>':'')+
     '<section id="questions"></section>' : '';
   view.innerHTML = '<div class="actions"><button data-catalog>Voltar aos módulos</button>'+link(group.href,'Abrir módulo original')+'</div>'+
-    '<div class="split"><article class="panel">'+body+'</article><aside class="panel"><h2>Aulas do módulo</h2><ol class="lesson-list">'+
+    '<div class="split"><article class="panel padded">'+body+'</article><aside class="panel padded"><h2>Aulas do módulo</h2><ol class="lesson-list">'+
     group.items.map(item=>'<li><button data-lesson="'+mark(item.key)+'" aria-current="'+(item.key===lesson?.key?'page':'false')+'">'+mark(item.position)+' · '+mark(item.title)+'</button></li>').join('')+'</ol></aside></div>';
   if (state.mediaUrl) view.querySelector('#local-video').src = state.mediaUrl;
   if (lesson) showQuestions(lesson);
+}
+
+function questionCards(questions) {
+  return questions.map((question,i)=>{
+    const answer=state.study.answers[question.id];
+    return '<form class="question" data-question="'+mark(question.id)+'"><fieldset><legend>Questão '+(i+1)+'</legend><p>'+mark(question.enunciado)+'</p>'+
+      question.alternativas.map((option,index)=>'<label class="option"><input name="choice" type="radio" value="'+index+'" '+(answer?.choice===index?'checked ':'')+'required> '+mark(option)+'</label>').join('')+
+      '<button type="submit">Corrigir</button><p class="answer" role="status">'+(answer?mark(feedback(question,answer.choice)):'')+'</p></fieldset></form>';
+  }).join('');
+}
+
+function feedback(question, chosen) {
+  const text=chosen===question.gabarito?'Acertou.':'Resposta correta: '+question.alternativas[question.gabarito]+'.';
+  return text+(question.explicacao?' '+question.explicacao:'');
 }
 
 function showQuestions(lesson) {
   const questions=state.questions.filter(item=>item.aula===lesson.key);
   const section=view.querySelector('#questions');
   section.innerHTML = '<h3>Questões desta aula</h3>'+
-    (questions.length ? questions.map((question,i)=>'<form class="question" data-question="'+mark(question.id)+'"><fieldset><legend>Questão '+(i+1)+'</legend><p>'+mark(question.enunciado)+'</p>'+
-      question.alternativas.map((option,index)=>'<label><input name="choice" type="radio" value="'+index+'" required> '+mark(option)+'</label>').join('')+
-      '<button type="submit">Corrigir</button><p class="answer" role="status"></p></fieldset></form>').join('') : '<p>Importe questões ou adicione uma questão que você tenha autorização para usar.</p>')+
+    (questions.length ? questionCards(questions) : '<p>Importe questões ou adicione uma questão a esta aula.</p>')+
     '<details class="question"><summary>Adicionar questão a esta aula</summary><form id="add-question"><label class="file-label">Enunciado<textarea required maxlength="12000" name="prompt" rows="3"></textarea></label>'+
     '<label class="file-label">Alternativas, uma por linha<textarea required maxlength="15000" name="choices" rows="4"></textarea></label>'+
     '<label class="file-label">Número da alternativa correta <input type="number" min="1" max="6" required name="answer"></label><label class="file-label">Explicação<textarea name="explanation" maxlength="12000" rows="2"></textarea></label>'+
     '<label class="file-label">Origem <input name="source" maxlength="500"></label><button class="primary">Vincular questão</button></form></details>';
 }
 
+let renderVersion=0;
+const activeRoute = () => {
+  const route=location.hash.slice(1);
+  return Object.hasOwn(sections,route)?route:'inicio';
+};
+function navigate(route) {
+  if (activeRoute()===route) { state.area=route; render().catch(error=>notify(error.message)); }
+  else location.hash=route;
+}
+function closeMenu() {
+  document.body.classList.remove('nav-open');
+  menu.setAttribute('aria-expanded','false');
+}
+document.querySelector('.skip-link').addEventListener('click',event=>{
+  event.preventDefault();
+  document.querySelector('#main').focus();
+});
+document.addEventListener('keydown',event=>{
+  if (event.key==='Escape' && document.body.classList.contains('nav-open')) {
+    closeMenu();
+    menu.focus();
+  }
+});
+menu.addEventListener('click',()=>{
+  const open=document.body.classList.toggle('nav-open');
+  menu.setAttribute('aria-expanded',String(open));
+});
+window.addEventListener('hashchange',safe(async ()=>{
+  state.area=activeRoute();
+  state.query='';
+  closeMenu();
+  await render();
+  document.querySelector('#main').focus({preventScroll:true});
+  window.scrollTo(0,0);
+}));
+async function saveStudy(next) {
+  await entry('data','study',next);
+  state.study=next;
+}
+
+async function saveLessonProgress(progress, study) {
+  const database=await db;
+  await new Promise((resolve,reject)=>{
+    const tx=database.transaction('data','readwrite');
+    const store=tx.objectStore('data');
+    store.put(progress,'progress');
+    store.put(study,'study');
+    tx.oncomplete=resolve;
+    tx.onabort=tx.onerror=()=>reject(tx.error);
+  });
+  state.progress=progress;
+  state.study=study;
+}
+function renderQuestionBank() {
+  const assigned=new Set(state.questions.map(question=>question.aula));
+  const groups=state.data.groups.filter(group=>group.items.some(item=>assigned.has(item.key)));
+  const selected=groups.find(group=>group.id===state.questionGroup);
+  const allowed=new Set(selected?.items.map(item=>item.key));
+  const questions=selected?state.questions.filter(question=>allowed.has(question.aula)):state.questions;
+  view.innerHTML=pageHeading('Questões','Pratique com as questões do seu acervo e veja a correção na hora.')+
+    (!questions.length?'<section class="panel">'+empty('questions','Seu banco de questões está vazio','Importe um JSON ou cadastre uma questão na página da aula.','<a class="button" href="#importar">Importar questões</a>')+'</section>':
+      '<section class="panel padded"><label class="file-label">Módulo<select id="question-module"><option value="">Todos os módulos</option>'+
+      groups.map(group=>'<option value="'+mark(group.id)+'" '+(group.id===state.questionGroup?'selected':'')+'>'+mark(group.title)+'</option>').join('')+'</select></label>'+
+      '<p>'+questions.length+' '+(questions.length===1?'questão':'questões')+'</p>'+questionCards(questions)+'</section>');
+}
+
 async function render() {
+  renderVersion++;
   if (state.mediaUrl) { URL.revokeObjectURL(state.mediaUrl); state.mediaUrl=null; }
-  for(const button of document.querySelectorAll('#nav button')) button.setAttribute('aria-current',button.dataset.view===state.area?'page':'false');
+  for (const anchor of nav.querySelectorAll('a')) {
+    if (anchor.hash==='#'+state.area) anchor.setAttribute('aria-current','page');
+    else anchor.removeAttribute('aria-current');
+  }
+  document.querySelector('#breadcrumb').textContent=sections[state.area][0];
+  view.setAttribute('aria-busy','false');
   if (state.area==='importar') return showImports();
-  if (state.area==='aulas'&&currentGroup()) { await showLesson(); return; }
+  if (state.area==='inicio') { view.innerHTML=dashboard(state); return; }
+  if (state.area==='cronograma') { view.innerHTML=schedule(state); return; }
+  if (state.area==='revisoes') { view.innerHTML=revisions(state); return; }
+  if (state.area==='desempenho') { view.innerHTML=performance(state); return; }
+  if (state.area==='questoes') return renderQuestionBank();
+  if (state.area==='aulas' && currentGroup()) return showLesson();
+  const heading=state.area==='aulas'?pageHeading('Aulas','Encontre as aulas recuperadas por matéria e módulo.'):pageHeading('Apostilas','Consulte os materiais por área ou busque por assunto.');
   if (!state.data.groups.length) {
-    view.innerHTML='<section class="panel"><h2>Acervo local vazio</h2><p>Importe o pacote recuperado do BBF para carregar os módulos, aulas e apostilas.</p><button class="primary" data-view="importar">Selecionar arquivos</button></section>';
+    view.innerHTML=heading+'<section class="panel">'+empty('book','Seu acervo ainda está vazio','Importe o pacote recuperado do BBF para carregar os conteúdos.','<a class="button" href="#importar">Importar acervo</a>')+'</section>';
     return;
   }
-  view.innerHTML=searchBox(state.area==='apostilas'?'Buscar apostilas':'Buscar módulos e aulas');
+  view.innerHTML=heading+searchBox(state.area==='apostilas'?'Buscar apostilas':'Buscar módulos e aulas');
   view.querySelector('#search').addEventListener('input',event=>{state.query=event.target.value;filterCatalog();});
   filterCatalog();
 }
 
-document.addEventListener('click',safe(async event => {
+function openLesson(key) {
+  const group=state.data.groups.find(item=>item.items.some(lesson=>lesson.key===key));
+  if (!group) return;
+  state.module=group.id;
+  state.lesson=key;
+  navigate('aulas');
+}
+
+document.addEventListener('click',safe(async event=>{
   const button=event.target.closest('button');
-  if (!button) return;
-  if (button.dataset.view) {
-    state.area=button.dataset.view; state.query=''; await render();
+  if (!button) {
+    if (event.target.closest('#nav a')) closeMenu();
+    return;
+  }
+  if(button.hasAttribute('data-new-task')||button.dataset.taskEdit) {
+    const selected=state.area==='cronograma'?state.selected||view.querySelector('[data-day][aria-pressed="true"]')?.dataset.day:today();
+    dialog.innerHTML=taskDialog(state,button.dataset.taskEdit,button.dataset.newTask||selected);
+    dialog.showModal();
+  } else if (button.hasAttribute('data-close-dialog')) {
+    dialog.close();
+  } else if (button.dataset.day) {
+    state.selected=button.dataset.day; await render();
+    view.querySelector('[data-day][aria-pressed="true"]')?.focus();
+  } else if (button.dataset.week) {
+    const delta=Number(button.dataset.week);
+    state.week=delta?addDays(state.week||monday(today()),delta):monday(today());
+    state.selected=delta?state.week:today();
+    await render();
+    view.querySelector('[data-week="'+delta+'"]')?.focus();
+  } else if (button.dataset.reviewFilter) {
+    state.reviewFilter=button.dataset.reviewFilter; await render();
+    view.querySelector('[data-review-filter][aria-pressed="true"]')?.focus();
+  } else if (button.dataset.taskDone) {
+    const task=state.study.tasks.find(row=>row.id===button.dataset.taskDone);
+    if (!task) return;
+    button.disabled=true;
+    await saveStudy({...state.study,tasks:state.study.tasks.map(row=>row.id===task.id?{...row,doneDate:row.doneDate?null:today()}:row)});
+    await render();
+    view.querySelector('[data-task-done="'+task.id+'"]')?.focus();
+    notify(task.doneDate?'Atividade reaberta.':'Atividade concluída. As revisões foram agendadas.');
+  } else if (button.dataset.reviewDone) {
+    const id=button.dataset.reviewDone;
+    const item=reviewsFor(state.study,today(),{}).find(row=>row.id===id);
+    if (!item) return;
+    button.disabled=true;
+    const reviews={...state.study.reviews};
+    if (reviews[id]) delete reviews[id];
+    else reviews[id]=today();
+    await saveStudy({...state.study,reviews});
+    await render();
+    notify(item.done?'Revisão reaberta.':'Revisão concluída.');
+  } else if (button.dataset.openLesson) {
+    openLesson(button.dataset.openLesson);
   } else if (button.dataset.module) {
     state.module=button.dataset.module; state.lesson=currentGroup().items[0]?.key; await render();
   } else if (button.dataset.lesson) {
@@ -186,14 +340,43 @@ document.addEventListener('click',safe(async event => {
     state.module=null; state.lesson=null; await render();
   } else if (button.hasAttribute('data-done')) {
     const lesson=currentLesson();
+    if (!lesson) return;
     const next={...state.progress,[lesson.key]:!state.progress[lesson.key]};
-    await entry('data','progress',next); state.progress=next;
+    const completed={...state.study.completed};
+    if (next[lesson.key]) completed[lesson.key]={date:today(),title:lesson.title};
+    else delete completed[lesson.key];
+    await saveLessonProgress(next,{...state.study,completed});
     button.setAttribute('aria-pressed',String(next[lesson.key]));
     button.textContent=next[lesson.key]?'Concluída':'Marcar como concluída';
   }
 }));
 
+dialog.addEventListener('submit',safe(async event=>{
+  event.preventDefault();
+  const form=event.target;
+  const button=event.submitter;
+  if (button) button.disabled=true;
+  try {
+    const task=validateTask(Object.fromEntries(new FormData(form)));
+    const original=state.study.tasks.find(row=>row.id===form.dataset.edit);
+    const tasks=original?state.study.tasks.map(row=>row.id===original.id?{...row,...task}:row):
+      [...state.study.tasks,{...task,id:crypto.randomUUID(),doneDate:null}];
+    await saveStudy({...state.study,tasks});
+    if (state.area==='cronograma') { state.week=monday(task.date); state.selected=task.date; }
+    dialog.close();
+    await render();
+    notify('Atividade salva no cronograma.');
+  } catch (error) { form.querySelector('#form-error').textContent=error.message; }
+  finally { if (button) button.disabled=false; }
+}));
+
 view.addEventListener('change',safe(async event=>{
+  if (event.target.id==='question-module') {
+    state.questionGroup=event.target.value;
+    renderQuestionBank();
+    view.querySelector('#question-module')?.focus();
+    return;
+  }
   if (event.target.id!=='video-file') return;
   const file=event.target.files[0];
   const lesson=currentLesson();
@@ -211,8 +394,9 @@ view.addEventListener('submit',safe(async event=>{
   if(form.dataset.question) {
     const question=state.questions.find(row=>row.id===form.dataset.question);
     const chosen=Number(values.get('choice'));
-    const text=chosen===question.gabarito?'Acertou.':'Resposta correta: '+question.alternativas[question.gabarito]+'.';
-    form.querySelector('.answer').textContent=text+(question.explicacao?' '+question.explicacao:'');
+    const answers={...state.study.answers,[question.id]:{choice:chosen,correct:chosen===question.gabarito,date:today()}};
+    await saveStudy({...state.study,answers});
+    form.querySelector('.answer').textContent=feedback(question,chosen);
     return;
   }
   if(form.id==='add-question') {
@@ -237,6 +421,8 @@ async function start() {
     state.questions=workspace.questions||[];
   }
   state.progress=(await entry('data','progress'))||{};
+  state.study={...emptyStudy(),...await entry('data','study')};
+  state.area=activeRoute();
   await render();
 }
 start().catch(error=>{ notify('Falha ao abrir o armazenamento local. '+error.message); showImports(); });
