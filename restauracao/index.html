@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>BBF · Acervo recuperado</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="shell">
+    <a class="brand" href="./" aria-label="Básico Bem Feito">B²<span>+</span>F</a>
+    <span class="brand-name">Básico Bem Feito</span>
+    <nav aria-label="Seções" id="nav"><button data-view="aulas" aria-current="page">Aulas</button><button data-view="apostilas">Apostilas</button><button data-view="importar">Importar</button></nav>
+  </header>
+  <main id="main">
+    <article class="hero"><div><h1>Seu acervo de estudos</h1><p>Abra as aulas recuperadas e pratique com questões vinculadas a cada módulo.</p></div><button class="primary" data-view="importar">Importar acervo</button></article>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+    <section id="view" aria-label="Acervo"><p>Carregando o acervo local…</p></section>
+  </main>
+  <template id="imports">
+    <section class="panel"><h2>Importar acervo</h2><p>Extraia o pacote de recuperação e selecione todos os arquivos JSON da pasta <strong>dados</strong>. Para incluir questões, selecione também o JSON das questões.</p>
+    <label class="file-label">Arquivos JSON <input id="import-files" type="file" accept=".json,application/json" multiple></label>
+    <div class="actions"><a class="button" href="./questoes.modelo.json" download>Baixar modelo de questões</a><button id="export-index">Exportar IDs das aulas</button><button id="export-questions">Exportar questões</button></div>
+    <label class="file-label">Vincular vários vídeos pelos nomes originais <input id="bulk-video" type="file" accept="video/mp4,video/webm,.mp4,.webm" multiple></label>
+    <p class="muted">Catálogo, questões, progresso e vídeos vinculados são gravados neste navegador. Os links do Drive continuam sujeitos às permissões originais.</p></section>
+  </template>
+  <footer class="shell">Acervo de recuperação do BBF</footer>
+</body>
+</html>
