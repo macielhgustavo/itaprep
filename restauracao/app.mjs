@@ -164,7 +164,7 @@ async function showLesson() {
 
 function questionCards(questions) {
   return questions.map((question,i)=>{
-    const answer=state.study.answers[question.id];
+    const answer=Object.hasOwn(state.study.answers,question.id)?state.study.answers[question.id]:null;
     return '<form class="question" data-question="'+mark(question.id)+'"><fieldset><legend>Questão '+(i+1)+'</legend><p>'+mark(question.enunciado)+'</p>'+
       question.alternativas.map((option,index)=>'<label class="option"><input name="choice" type="radio" value="'+index+'" '+(answer?.choice===index?'checked ':'')+'required> '+mark(option)+'</label>').join('')+
       '<button type="submit">Corrigir</button><p class="answer" role="status">'+(answer?mark(feedback(question,answer.choice)):'')+'</p></fieldset></form>';
@@ -297,6 +297,18 @@ document.addEventListener('click',safe(async event=>{
     const selected=state.area==='cronograma'?state.selected||view.querySelector('[data-day][aria-pressed="true"]')?.dataset.day:today();
     dialog.innerHTML=taskDialog(state,button.dataset.taskEdit,button.dataset.newTask||selected);
     dialog.showModal();
+  } else if (button.dataset.removeTask) {
+    const id=button.dataset.removeTask;
+    if (!button.dataset.confirm) {
+      button.dataset.confirm='true';
+      button.textContent='Confirmar remoção';
+      dialog.querySelector('#form-error').textContent='A atividade será removida do cronograma.';
+      return;
+    }
+    await saveStudy({...state.study,tasks:state.study.tasks.filter(task=>task.id!==id)});
+    dialog.close();
+    await render();
+    notify('Atividade removida.');
   } else if (button.hasAttribute('data-close-dialog')) {
     dialog.close();
   } else if (button.dataset.day) {

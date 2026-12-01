@@ -53,7 +53,7 @@ svg { display: inline-block; width: 1.2rem; height: 1.2rem; flex: none; vertical
 main { max-width: 1450px; padding: 2rem clamp(1rem, 4vw, 3.15rem) 3.6rem; margin: auto; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
 .page-head h1 + p { margin-top: .52rem; }
-.date-kicker { color: var(--accent-deep); font-size: .83rem; font-weight: 690; text-transform: capitalize; margin-bottom: .26rem; }
+.date-kicker { color: var(--accent-deep); font-size: .83rem; font-weight: 690; margin-bottom: .26rem; }
 .status:not(:empty) { padding: .62rem .9rem; margin-bottom: 1rem; border-radius: .58rem; border: 1px solid #dcd5ff; color: var(--accent-deep); background: var(--tint); }
 
 button, .button, input, select, textarea { font: inherit; }
@@ -213,3 +213,7 @@ dialog header, .dialog-actions { display: flex; align-items: center; justify-con
   .calendar-grid b { font-size: 1.05rem; }
   .section-head { padding-inline: .8rem; }
 }
+
+.date-kicker::first-letter { text-transform: uppercase; }
+.dialog-actions { flex-wrap: wrap; }
+.remove-action { color: #a1314b; margin-right: auto; }

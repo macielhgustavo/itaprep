@@ -85,5 +85,5 @@ export function taskDialog(state, id, date) {
     <div class="form-grid"><label class="file-label">Data<input type="date" name="date" value="${initial.date}" required></label><label class="file-label">Duração em minutos<input type="number" name="minutes" min="5" max="360" step="1" value="${initial.minutes}" required></label></div>
     <label class="file-label">Tipo de atividade<select name="kind">${['Aula','Questões','Leitura','Estudo livre'].map(kind=>`<option ${initial.kind===kind?'selected':''}>${kind}</option>`).join('')}</select></label>
     <p id="form-error" class="form-error" role="alert"></p>
-    <div class="dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button class="primary">Salvar atividade</button></div></form>`;
+    <div class="dialog-actions">${task?`<button class="remove-action ghost" type="button" data-remove-task="${esc(task.id)}">Remover atividade</button>`: ''}<button type="button" data-close-dialog>Cancelar</button><button class="primary">Salvar atividade</button></div></form>`;
 }
