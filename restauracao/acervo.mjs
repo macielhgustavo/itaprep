@@ -1,6 +1,7 @@
-import { buildCatalog, checkedQuestions } from './model.mjs';
+import { buildCatalog, checkedQuestions, normalize } from './model.mjs';
 import { buildPractice } from './treino.mjs';
 import { buildExpandedPractice } from './treino-ampliado.mjs';
+import { buildProgression } from './treino-progresso.mjs';
 
 const sections = ['matematica','fisica','quimica','bonus'];
 const fields = ['modules','lists','summaries','media'];
@@ -19,6 +20,7 @@ export async function loadPublished() {
     ...shards.flatMap(shard=>shard.questoes||[]),
     ...buildPractice(data.groups),
     ...buildExpandedPractice(data.groups),
+    ...buildProgression(data.groups),
   ]},keys);
   return {source,data,questions};
 }
@@ -35,7 +37,7 @@ export function mergedCatalog(published, source) {
       const original=items.get(lesson.key);
       if (!original) { items.set(lesson.key,lesson); continue; }
       items.set(lesson.key,{...original,video:original.video||lesson.video,source:original.source||lesson.source,
-        filename:original.filename||lesson.filename});
+        filename:original.filename||lesson.filename,hosted:original.hosted||lesson.hosted});
     }
     groups.set(group.id,{...inherited,items:[...items.values()]});
   }
@@ -48,5 +50,13 @@ export function mergedCatalog(published, source) {
 }
 
 export function mergedQuestions(published, local) {
-  return [...new Map([...published,...local].map(question=>[question.id,question])).values()];
+  const ids=new Map([...published,...local].map(question=>[question.id,question]));
+  const fingerprints=new Set();
+  return [...ids.values()].filter(question=>{
+    const clean=value=>normalize(value.trim().replace(/\s+/g,' '));
+    const fingerprint=JSON.stringify([question.aula,clean(question.enunciado),question.alternativas.map(clean).sort()]);
+    if (fingerprints.has(fingerprint)) return false;
+    fingerprints.add(fingerprint);
+    return true;
+  });
 }

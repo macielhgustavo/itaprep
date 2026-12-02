@@ -1,0 +1,51 @@
+import { emptyStudy, validateTask } from './study.mjs';
+import { validatePreferences } from './learning.mjs';
+
+const keyOk = value => typeof value === 'string' && /^[a-z0-9][a-z0-9:_-]{0,119}$/i.test(value) && !['constructor','prototype'].includes(value.toLowerCase());
+const isObject = value => value && typeof value === 'object' && !Array.isArray(value);
+const dateOk = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value;
+const integer = (value,min,max) => Number.isInteger(value) && value >= min && value <= max;
+const pairs = (source,validate) => Object.fromEntries(Object.entries(isObject(source)?source:{}).filter(([key,value])=>keyOk(key)&&validate(value)));
+const values = (source,validate) => (Array.isArray(source)?source:[]).filter(validate);
+const text = (value,max) => typeof value === 'string' && value.length <= max;
+const attempt = row => isObject(row) && dateOk(row.date) && integer(row.choice,0,5) && typeof row.correct==='boolean' &&
+  (row.seconds==null||integer(row.seconds,0,3600));
+
+export function readStudyExport(value) {
+  if (value?.format !== 'bbf.study' || value.version !== 1 || !isObject(value.study)) throw Error('Escolha um arquivo de progresso exportado pelo BBF.');
+  const study=emptyStudy();
+  const input=value.study;
+  study.tasks=values(input.tasks,task=>isObject(task) && keyOk(task.id) && (!task.doneDate||dateOk(task.doneDate))).map(task=>({
+    ...validateTask(task), id:task.id, doneDate:task.doneDate || null, generated:task.generated===true,
+    lesson:keyOk(task.lesson)?task.lesson:undefined, group:keyOk(task.group)?task.group:undefined,
+  }));
+  study.completed=pairs(input.completed,row=>isObject(row)&&dateOk(row.date)&&text(row.title,500));
+  study.reviews=pairs(input.reviews,dateOk);
+  study.answers=pairs(input.answers,attempt);
+  study.attempts=values(input.attempts,row=>attempt(row)&&keyOk(row.question)&&(row.id==null||keyOk(row.id)));
+  study.favorites=pairs(input.favorites,row=>row===true);
+  study.cards=pairs(input.cards,row=>isObject(row)&&dateOk(row.due)&&integer(row.interval,1,365)&&integer(row.repetitions,0,10000)&&integer(row.lapses,0,10000)&&row.ease>=1.3&&row.ease<=3.2);
+  study.playback=pairs(input.playback,row=>isObject(row)&&typeof row.updated==='number'&&Number.isFinite(row.updated)&&typeof row.seconds==='number'&&row.seconds>=0);
+  study.exams=values(input.exams,row=>isObject(row)&&keyOk(row.id)&&dateOk(row.date)&&Array.isArray(row.ids)&&row.ids.length>=1&&row.ids.length<=50&&row.ids.every(keyOk)&&isObject(row.picks)&&Object.values(row.picks).every(pick=>integer(pick,0,5))&&integer(row.seconds,0,10800));
+  if (input.preferences) study.preferences=validatePreferences({...Object.fromEntries(input.preferences.minutes.map((value,i)=>['minutes'+i,value])),goal:input.preferences.goal,weekly:input.preferences.weekly});
+  return {study,progress:pairs(value.progress,flag=>flag===true)};
+}
+
+const mergeRows = (imported,current,key) => [...new Map([...imported,...current].map(value=>[key(value),value])).values()];
+
+export function mergeStudyExport(current,progress,incoming) {
+  const imported=incoming.study;
+  const playback={...imported.playback};
+  for (const [key,row] of Object.entries(current.playback)) {
+    if (!playback[key] || playback[key].updated<=row.updated) playback[key]=row;
+  }
+  return {progress:{...incoming.progress,...progress},study:{
+    ...current, tasks:mergeRows(imported.tasks,current.tasks,row=>row.id),
+    completed:{...imported.completed,...current.completed}, reviews:{...imported.reviews,...current.reviews},
+    answers:{...imported.answers,...current.answers},
+    cards:{...imported.cards,...current.cards}, playback, favorites:{...imported.favorites,...current.favorites},
+    attempts:mergeRows(imported.attempts,current.attempts,row=>row.id??[row.question,row.date,row.choice].join(':')),
+    exams:mergeRows(imported.exams,current.exams,row=>row.id), preferences:current.preferences??imported.preferences,
+  }};
+}

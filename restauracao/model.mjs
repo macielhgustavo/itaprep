@@ -19,6 +19,11 @@ export function driveLink(value) {
   return null;
 }
 
+function hostedAsset(value,prefix,pattern) {
+  if (typeof value!=='string' || !value.startsWith(prefix) || !pattern.test(value.slice(prefix.length))) return null;
+  return value;
+}
+
 export const normalize = value => String(value).normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR');
 const required = (value, label, max = 500) => {
   if (typeof value !== 'string' || !value.trim() || value.length > max) throw Error('Campo inválido: ' + label);
@@ -51,6 +56,7 @@ export function buildCatalog(modules, lists, summaries = [], references = []) {
       return { key, position, title: required(lesson.title, 'aula'), duration: required(lesson.duration, 'duração exibida'),
         source: ref ? originalLink(ref.path, '/aulas/') : null,
         video: ref?.drive?.map(driveLink).find(Boolean) || null,
+        hosted: hostedAsset(ref?.file,'/media/',/^[a-z0-9_-]+\.(mp4|webm)$/i),
         filename: typeof ref?.filename === 'string' ? ref.filename : null };
     });
     return { id, title, section: required(row.section, 'seção'), href, items };
@@ -58,6 +64,7 @@ export function buildCatalog(modules, lists, summaries = [], references = []) {
   const documents = summaries.map(row => ({
     area: required(row.area, 'área'), items: row.items.map(item => ({
       title: required(item.title, 'apostila'), href: originalLink(item.path, '/apostilas/'),
+      hosted: hostedAsset(item.file,'/materials/',/^[a-z0-9_-]+\.pdf$/i),
     })),
   }));
   return { groups, documents };
@@ -76,7 +83,7 @@ export function checkedQuestions(input, keys) {
     }
     return { id, aula: row.aula, enunciado: required(row.enunciado, 'enunciado', 12000),
       alternativas: row.alternativas.map(item => required(item, 'alternativa', 2500)),
-      gabarito: row.gabarito, explicacao: typeof row.explicacao === 'string' ? row.explicacao.slice(0, 12000) : '',
+      gabarito: row.gabarito, ...(Number.isInteger(row.nivel) && row.nivel >= 1 && row.nivel <= 6 ? {nivel:row.nivel} : {}), explicacao: typeof row.explicacao === 'string' ? row.explicacao.slice(0, 12000) : '',
       origem: typeof row.origem === 'string' ? row.origem.slice(0, 500) : '' };
   });
 }

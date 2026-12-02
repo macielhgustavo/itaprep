@@ -17,7 +17,7 @@ export function monday(key) {
   return addDays(key, -((weekday + 6) % 7));
 }
 
-export const emptyStudy = () => ({ tasks: [], completed: {}, reviews: {}, answers: {} });
+export const emptyStudy = () => ({ tasks: [], completed: {}, reviews: {}, answers: {}, attempts: [], cards: {}, favorites: {}, playback: {}, exams: [], activeExam: null, preferences: null });
 
 export function validateTask(input) {
   const title = String(input.title || '').trim();
@@ -28,7 +28,7 @@ export function validateTask(input) {
   try { if (addDays(date, 0) !== date) throw Error(); }
   catch { throw Error('Informe uma data válida.'); }
   if (!Number.isInteger(minutes) || minutes < 5 || minutes > 360) throw Error('Informe uma duração entre 5 e 360 minutos.');
-  if (!['Aula','Questões','Leitura','Estudo livre'].includes(input.kind)) throw Error('Escolha um tipo de atividade.');
+  if (!['Aula','Questões','Leitura','Estudo livre','Revisão'].includes(input.kind)) throw Error('Escolha um tipo de atividade.');
   return { title, date, minutes, kind:input.kind };
 }
 
@@ -52,7 +52,8 @@ export function stats(study, date) {
   const taskEvents = study.tasks.filter(task=>task.doneDate).map(task=>({date:task.doneDate, minutes:task.minutes}));
   const lessonEvents = Object.values(study.completed).map(lesson=>({date:lesson.date, minutes:0}));
   const reviewEvents = Object.values(study.reviews).map(day=>({date:day,minutes:0}));
-  const answerEvents = Object.values(study.answers);
+  const recorded = new Set((study.attempts ?? []).map(answer=>answer.question));
+  const answerEvents = [...(study.attempts ?? []), ...Object.entries(study.answers).filter(([id])=>!recorded.has(id)).map(([,answer])=>answer)];
   const events = [...taskEvents, ...lessonEvents, ...reviewEvents, ...answerEvents];
   const days = keys.map(key=>({ date:key, count:events.filter(item=>item.date===key).length }));
   const weekAnswers = answerEvents.filter(answer=>answer.date>=week && answer.date<=end);

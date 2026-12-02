@@ -6,3 +6,6 @@ reconstructed/data/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+restauracao/acervo/*.json
+restauracao/media/
+restauracao/materials/

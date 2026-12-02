@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f6f9">
+  <meta name="theme-color" content="#f5f5f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171a1a" media="(prefers-color-scheme: dark)">
   <title>Básico Bem Feito</title>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.mjs"></script>
@@ -16,7 +17,7 @@
     <div class="rail-foot"><div class="local-status"><i></i> Progresso neste dispositivo</div></div>
   </aside>
   <div class="workspace">
-    <header class="topbar"><div class="crumb"><button id="menu" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="rail">☰</button><span>Meu estudo</span><span class="crumb-separator">/</span><strong id="breadcrumb">Visão geral</strong></div><a href="#importar" class="top-action"><span data-symbol="upload"></span><span>Meu acervo</span></a></header>
+    <header class="topbar"><div class="crumb"><button id="menu" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="rail">☰</button><span>Meu estudo</span><span class="crumb-separator">/</span><strong id="breadcrumb">Visão geral</strong></div><div class="top-tools"><button type="button" id="theme" class="ghost compact">Sistema</button><a href="#importar" class="top-action"><span data-symbol="upload"></span><span>Meu acervo</span></a></div></header>
     <main id="main" tabindex="-1">
       <div id="status" class="status" role="status" aria-live="polite"></div>
       <section id="view" aria-label="Área de estudo" aria-busy="true"><p>Carregando seus estudos…</p></section>
@@ -34,6 +35,7 @@
         <label class="file-label">Arquivos de vídeo <input id="bulk-video" type="file" accept="video/mp4,video/webm,.mp4,.webm" multiple></label>
         <p class="muted">Para associar um arquivo com outro nome, abra a aula. Vídeos e progresso são armazenados neste navegador.</p>
       </section>
+      <section class="panel padded"><h2>Seu progresso</h2><p>Exporte e importe atividades, aulas, respostas, revisões e simulados entre navegadores. Os vídeos locais são vinculados separadamente.</p><button id="export-study">Exportar progresso</button><label class="file-label">Importar progresso <input id="import-study" type="file" accept=".json,application/json"></label></section>
     </div>
   </template>
 </body>

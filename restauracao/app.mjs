@@ -1,29 +1,53 @@
 import { checkedQuestions, normalize } from './model.mjs';
 import { addDays, emptyStudy, monday, reviewsFor, today, validateTask } from './study.mjs';
-import { dashboard, performance, revisions, schedule, taskDialog } from './desk.mjs';
+import { dashboard, performance as performanceView, revisions, schedule, taskDialog } from './desk.mjs';
 import { esc as mark, empty, icon, pageHeading } from './ui.mjs';
 import { loadPublished, mergedCatalog, mergedQuestions } from './acervo.mjs';
 import { expandedOrigin } from './treino-ampliado.mjs';
+import { catalogIndex, examQuestions, levels, metadata, planWeek, rateCard, recommend, registerAttempt, validatePreferences } from './learning.mjs';
+import { choices, examsView, formatSeconds, preferencesDialog } from './extras.mjs';
+import { mergeStudyExport, readStudyExport } from './portable.mjs';
+import { mathText } from './math.mjs';
 
 let published={source:null,data:{groups:[],documents:[]},questions:[]};
 
 const sections = {
   inicio:['Visão geral','home'], cronograma:['Cronograma','calendar'], revisoes:['Revisões','review'],
   aulas:['Aulas','play'], questoes:['Questões','questions'], apostilas:['Apostilas','book'],
-  desempenho:['Desempenho','chart'], importar:['Meu acervo','upload'],
+  desempenho:['Desempenho','chart'], simulados:['Simulados','clock'], importar:['Meu acervo','upload'],
 };
 const nav = document.querySelector('#nav');
 const dialog = document.querySelector('#task-dialog');
 const menu = document.querySelector('#menu');
 for (const placeholder of document.querySelectorAll('[data-symbol]')) placeholder.innerHTML = icon(placeholder.dataset.symbol);
-nav.innerHTML = [['Estudo','inicio','cronograma','revisoes','desempenho'],['Biblioteca','aulas','questoes','apostilas','importar']]
+nav.innerHTML = [['Estudo','inicio','cronograma','revisoes','simulados','desempenho'],['Biblioteca','aulas','questoes','apostilas','importar']]
   .map(([name,...items])=>`<div class="nav-group"><span>${name}</span>${items.map(route=>`<a href="#${route}">${icon(sections[route][1])}<span>${sections[route][0]}</span></a>`).join('')}</div>`).join('');
 
 
 const view = document.querySelector('#view');
 const status = document.querySelector('#status');
+const activeQuestions=new WeakMap();
+let examQuestionAt=0;
+let examTimer=0;
+const themeButton=document.querySelector('#theme');
+function applyTheme(theme) {
+  document.documentElement.dataset.theme=theme;
+  const label = {system:'Sistema',light:'Claro',dark:'Escuro'}[theme];
+  themeButton.textContent=label;
+  themeButton.title='Tema atual: '+label;
+  themeButton.setAttribute('aria-label','Alternar tema. Atual: '+label);
+}
+let theme='system';
+try { theme=localStorage.getItem('bbf.theme') || 'system'; } catch {}
+applyTheme(['light','dark'].includes(theme)?theme:'system');
+themeButton.addEventListener('click',()=>{
+  const modes=['system','light','dark'];
+  const next=modes[(modes.indexOf(document.documentElement.dataset.theme)+1)%modes.length];
+  applyTheme(next);
+  try { localStorage.setItem('bbf.theme',next); } catch {}
+});
 const allowVideo = file => /\.(mp4|webm)$/i.test(file.name) && ['', 'video/mp4', 'video/webm'].includes(file.type);
-const state = { area:'inicio', query:'', module:null, lesson:null, mediaUrl:null, data:{ groups:[], documents:[] }, questions:[], progress:{}, study:emptyStudy(), week:null, selected:null, reviewFilter:'pendentes', questionGroup:'', questionSubject:'', questionStatus:'', questionOrigin:'', questionPage:0 };
+const state = { area:'inicio', query:'', module:null, lesson:null, mediaUrl:null, data:{ groups:[], documents:[] }, questions:[], progress:{}, study:emptyStudy(), week:null, selected:null, reviewFilter:'pendentes', questionGroup:'', questionSubject:'', questionStatus:'', questionOrigin:'', questionLevel:'', questionSubtopic:'', questionReference:'', questionQuery:'', questionPage:0, examPosition:0, examResult:null, calendarMode:'semana' };
 const db = new Promise((resolve, reject) => {
   const open = indexedDB.open('bbf-recuperacao', 1);
   open.onupgradeneeded = () => { open.result.createObjectStore('data'); open.result.createObjectStore('videos'); };
@@ -47,6 +71,9 @@ const safe = handler => async event => {
   catch (error) { notify(error.message || 'Não foi possível completar a ação.'); }
 };
 const allLessons = data => data.groups.flatMap(group => group.items);
+const documentLink = item => item.hosted
+  ? '<button class="ghost" data-open-material="'+mark(item.hosted)+'" data-material-title="'+mark(item.title)+'">'+mark(item.title)+'</button>'
+  : '<a href="'+mark(item.href)+'" target="_blank" rel="noopener noreferrer">'+mark(item.title)+icon('external')+'</a>';
 const link = (href,label) => '<a class="button" href="'+mark(href)+'" target="_blank" rel="noopener noreferrer">'+mark(label)+'</a>';
 
 function exportJson(name, value) {
@@ -87,7 +114,8 @@ async function importFiles(files) {
   state.data = data;
   state.module = null;
   state.lesson = null;
-  navigate('aulas');
+  if (location.hash==='#aulas') await render();
+  else location.hash='aulas';
   notify(data.groups.length + ' módulos, ' + allLessons(data).length + ' aulas e ' + state.questions.length + ' questões vinculadas.');
 }
 
@@ -95,6 +123,21 @@ function showImports() {
   view.replaceChildren(document.querySelector('#imports').content.cloneNode(true));
   view.querySelector('#import-files').addEventListener('change',safe(async event => {
     await importFiles(event.target.files);
+  }));
+  view.querySelector('#export-study').addEventListener('click',safe(async()=>{
+    const study={...(await entry('data','study') ?? state.study),activeExam:null};
+    const progress=await entry('data','progress') ?? state.progress;
+    exportJson('progresso-bbf.json',{format:'bbf.study',version:1,study,progress});
+  }));
+  view.querySelector('#import-study').addEventListener('change',safe(async event=>{
+    const file=event.target.files[0];
+    if (!file) return;
+    if (file.size>10_000_000) throw Error('O arquivo de progresso excede 10 MB.');
+    const incoming=readStudyExport(JSON.parse(await file.text()));
+    const merged=mergeStudyExport(state.study,state.progress,incoming);
+    await saveLessonProgress(merged.progress,merged.study);
+    event.target.value='';
+    notify('Progresso importado e mesclado.');
   }));
   view.querySelector('#export-questions').addEventListener('click', () => {
     exportJson('questoes-bbf.json',{versao:1,questoes:state.questions});
@@ -132,7 +175,7 @@ function filterCatalog() {
   const query = normalize(state.query.trim());
   if (state.area === 'apostilas') {
     const docs = state.data.documents.map(group=>({ ...group, items:group.items.filter(item=>normalize(group.area+' '+item.title).includes(query))})).filter(group=>group.items.length);
-    results.innerHTML = docs.length ? docs.map(group=>'<section class="panel padded"><h2>'+mark(group.area)+'</h2><ul class="document-list">'+group.items.map(item=>'<li><a href="'+mark(item.href)+'" target="_blank" rel="noopener noreferrer">'+mark(item.title)+icon('external')+'</a></li>').join('')+'</ul></section>').join('') : '<p>Nenhuma apostila neste recorte.</p>';
+    results.innerHTML = docs.length ? docs.map(group=>'<section class="panel padded"><h2>'+mark(group.area)+'</h2><ul class="document-list">'+group.items.map(item=>'<li>'+documentLink(item)+'</li>').join('')+'</ul></section>').join('') : '<p>Nenhuma apostila neste recorte.</p>';
     return;
   }
   const groups = state.data.groups.filter(group => normalize(group.title+' '+group.section).includes(query) ||
@@ -145,43 +188,78 @@ function filterCatalog() {
 const currentGroup = () => state.data.groups.find(item=>item.id===state.module);
 const currentLesson = () => currentGroup()?.items.find(item=>item.key===state.lesson);
 
+async function attachPlayback(lesson,video) {
+  if (!video) return;
+  let checkpoint=0;
+  let saved=state.study.playback[lesson.key]?.seconds ?? 0;
+  video.addEventListener('loadedmetadata',()=>{
+    if (saved>0 && Number.isFinite(video.duration) && saved<video.duration-2) video.currentTime=saved;
+  });
+  video.addEventListener('error',()=>notify('O navegador não conseguiu reproduzir o arquivo vinculado.'));
+  const update = safe(async (event)=>{
+    const seconds=Math.floor(video.currentTime);
+    if (seconds===saved || event.type==='timeupdate' && Date.now()-checkpoint<5000) return;
+    checkpoint=Date.now();
+    saved=seconds;
+    await saveStudy(study=>({...study,playback:{...study.playback,[lesson.key]:{updated:checkpoint,seconds}}}));
+  });
+  for (const type of ['timeupdate','pause','seeked','ended']) video.addEventListener(type,update);
+}
+
 async function showLesson() {
   const group = currentGroup();
   const lesson = currentLesson();
   const visit = renderVersion;
   const local = lesson ? await entry('videos',lesson.key) : null;
   if (visit !== renderVersion) return;
-  const display = !lesson ? '' : local
+  if (lesson) {
+    saveStudy(study=>({...study,playback:{...study.playback,[lesson.key]:{updated:Date.now(),seconds:study.playback[lesson.key]?.seconds ?? 0}}})).catch(error=>notify(error.message));
+  }
+  const related=state.data.documents.flatMap(row=>row.items).filter(item=>normalize(item.title).includes(normalize(group.title))).slice(0,5);
+  const display = !lesson ? '' : local || lesson.hosted
     ? '<video class="video" id="local-video" controls preload="metadata"></video>'
     : lesson.video ? '<iframe class="video" title="Vídeo da aula no Drive" loading="lazy" referrerpolicy="no-referrer" src="'+mark(lesson.video)+'" allowfullscreen></iframe>'
       : empty('play','Vídeo não vinculado','Selecione o MP4 ou WebM desta aula.');
   if (local) state.mediaUrl = URL.createObjectURL(local);
-  const body = lesson ? '<p class="eyebrow">'+mark(group.section)+' / '+mark(group.title)+'</p><h2>'+mark(lesson.title)+'</h2>'+display+
+  const body = lesson ? '<p class="eyebrow">'+mark(group.section)+' / '+mark(group.title)+'</p><h2>'+mark(lesson.title)+'</h2><p class="lesson-meta muted">'+mark(lesson.duration)+'</p>'+display+
+    (!local&&!lesson.hosted&&lesson.video?'<p class="muted video-note">A reprodução segue o acesso concedido no Google Drive. Vincule um vídeo local autorizado para retomar pelo tempo salvo.</p>':'')+
     '<div class="actions">'+(lesson.video ? link(lesson.video.replace(/\/preview$/,'/view'),'Abrir no Drive') : '')+(lesson.source ? link(lesson.source,'Abrir no BBF') : '')+
     '<button data-done aria-pressed="'+Boolean(state.progress[lesson.key])+'">'+(state.progress[lesson.key]?'Concluída':'Marcar como concluída')+'</button></div>'+
     '<label class="file-label">Vincular vídeo desta aula <input id="video-file" type="file" accept="video/mp4,video/webm,.mp4,.webm"></label>'+
     (lesson.filename?'<p class="muted">Arquivo original · '+mark(lesson.filename)+'</p>':'')+
+    (related.length?'<details class="result-details"><summary>Materiais do assunto</summary><ul class="document-list">'+related.map(item=>'<li>'+documentLink(item)+'</li>').join('')+'</ul></details>':'')+
     '<section id="questions"></section>' : '';
   view.innerHTML = '<div class="actions"><button data-catalog>Voltar aos módulos</button>'+link(group.href,'Abrir módulo original')+'</div>'+
     '<div class="split"><article class="panel padded">'+body+'</article><aside class="panel padded"><h2>Aulas do módulo</h2><ol class="lesson-list">'+
     group.items.map(item=>'<li><button data-lesson="'+mark(item.key)+'" aria-current="'+(item.key===lesson?.key?'page':'false')+'">'+mark(item.position)+' · '+mark(item.title)+'</button></li>').join('')+'</ol></aside></div>';
-  if (state.mediaUrl) view.querySelector('#local-video').src = state.mediaUrl;
+  if (state.mediaUrl || lesson?.hosted) {
+    const video=view.querySelector('#local-video');
+    attachPlayback(lesson,video);
+    video.src=state.mediaUrl || lesson.hosted;
+  }
   if (lesson) showQuestions(lesson);
 }
 
 function questionCards(questions, offset=0) {
+  const index=catalogIndex(state.data.groups);
   return questions.map((question,i)=>{
     const answer=Object.hasOwn(state.study.answers,question.id)?state.study.answers[question.id]:null;
-    return '<form class="question" data-question="'+mark(question.id)+'"><fieldset><legend>Questão '+(i+offset+1)+'</legend>'+(question.origem?'<p class="muted">'+mark(question.origem)+'</p>':'')+'<p>'+mark(question.enunciado)+'</p>'+
-      question.alternativas.map((option,index)=>'<label class="option"><input name="choice" type="radio" value="'+index+'" '+(answer?.choice===index?'checked ':'')+'required><span class="choice-letter">'+String.fromCharCode(65+index)+'</span><span>'+mark(option)+'</span></label>').join('')+
-      '<button type="submit">Corrigir</button><p class="answer" role="status">'+(answer?mark(feedback(question,answer.choice)):'')+'</p></fieldset></form>';
+    const info=metadata(question,index);
+    const favorite=state.study.favorites[question.id]===true;
+    return '<form class="question" data-question="'+mark(question.id)+'"><fieldset><legend>Questão '+(i+offset+1)+'</legend>'+
+      '<div class="question-meta"><span>'+mark(info.topic)+' · '+mark(levels[info.level])+'</span>'+
+      '<button type="button" class="ghost compact" data-favorite="'+mark(question.id)+'" aria-pressed="'+favorite+'">'+(favorite?'Favoritada':'Favoritar')+'</button>'+
+      '<button type="button" class="ghost compact" data-queue-card="'+mark(question.id)+'">Revisar depois</button></div>'+
+      (question.origem?'<p class="muted question-origin">'+mark(question.origem)+'</p>':'')+'<p>'+mathText(question.enunciado)+'</p>'+choices(question,answer?.choice)+
+      '<button type="submit">Corrigir</button><div class="answer" role="status">'+(answer?feedback(question,answer.choice):'')+'</div></fieldset></form>';
   }).join('');
 }
 
 function feedback(question, chosen) {
   const letter=String.fromCharCode(65+question.gabarito);
-  const result=chosen===question.gabarito?'Acertou! ':'Resposta incorreta. ';
-  return result+'Gabarito: '+letter+' · '+question.alternativas[question.gabarito]+'.'+(question.explicacao?' '+question.explicacao:'');
+  const result=chosen===question.gabarito?'Correta':'Incorreta';
+  return '<strong>'+result+' · Gabarito '+letter+'</strong><p>'+mathText(question.alternativas[question.gabarito])+
+    '</p>'+(question.explicacao?'<p>'+mathText(question.explicacao)+'</p>':'');
 }
 
 function showQuestions(lesson) {
@@ -197,9 +275,18 @@ function showQuestions(lesson) {
 
 let renderVersion=0;
 const activeRoute = () => {
-  const route=location.hash.slice(1);
+  const route=location.hash.slice(1).split('/')[0];
   return Object.hasOwn(sections,route)?route:'inicio';
 };
+function applyLessonLocation() {
+  if (activeRoute()!=='aulas') return;
+  const raw=location.hash.slice('#aulas/'.length);
+  let key=null;
+  try { if (location.hash.startsWith('#aulas/')) key=decodeURIComponent(raw); } catch {}
+  const group=state.data.groups.find(item=>item.items.some(lesson=>lesson.key===key));
+  state.module=group?.id ?? null;
+  state.lesson=group?key:null;
+}
 function navigate(route) {
   if (activeRoute()===route) { state.area=route; render().catch(error=>notify(error.message)); }
   else location.hash=route;
@@ -224,15 +311,33 @@ menu.addEventListener('click',()=>{
 });
 window.addEventListener('hashchange',safe(async ()=>{
   state.area=activeRoute();
+  applyLessonLocation();
   state.query='';
   closeMenu();
   await render();
   document.querySelector('#main').focus({preventScroll:true});
   window.scrollTo(0,0);
 }));
-async function saveStudy(next) {
-  await entry('data','study',next);
-  state.study=next;
+async function saveStudy(update) {
+  const database=await db;
+  const before=state.study;
+  const delta=typeof update==='function'?null:Object.fromEntries(Object.entries(update).filter(([key,value])=>before[key]!==value));
+  return new Promise((resolve,reject)=>{
+    const tx=database.transaction('data','readwrite');
+    const store=tx.objectStore('data');
+    const request=store.get('study');
+    let next;
+    let failure;
+    request.onsuccess=()=>{
+      const latest={...emptyStudy(),...request.result};
+      try {
+        next=delta?{...latest,...delta}:update(latest);
+        store.put(next,'study');
+      } catch (error) { failure=error; tx.abort(); }
+    };
+    tx.oncomplete=()=>{ state.study=next; resolve(next); };
+    tx.onabort=tx.onerror=()=>reject(failure??tx.error??request.error);
+  });
 }
 
 async function saveLessonProgress(progress, study) {
@@ -252,13 +357,16 @@ const bankPageSize=12;
 const identifiedInBbf=question=>/Identificada no BBF/i.test(question.origem||'');
 const questionFilters={
   'question-subject':'questionSubject', 'question-module':'questionGroup',
-  'question-status':'questionStatus', 'question-origin':'questionOrigin',
+  'question-status':'questionStatus', 'question-origin':'questionOrigin', 'question-level':'questionLevel', 'question-subtopic':'questionSubtopic', 'question-reference':'questionReference',
 };
 const fieldOptions=(values,selected)=>values.map(([value,label])=>'<option value="'+mark(value)+'" '+(value===selected?'selected':'')+'>'+mark(label)+'</option>').join('');
 const field=(id,label,values,selected)=>'<label class="file-label" for="'+id+'">'+label+'<select id="'+id+'">'+fieldOptions(values,selected)+'</select></label>';
 
 function renderQuestionBank() {
-  const {questionSubject,questionGroup,questionStatus,questionOrigin}=state;
+  const {questionSubject,questionGroup,questionStatus,questionOrigin,questionLevel,questionSubtopic,questionReference,questionQuery}=state;
+  const index=catalogIndex(state.data.groups);
+  const query=normalize(questionQuery.trim());
+  const references=[...new Set(state.questions.map(row=>metadata(row,index).reference).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   const lessonIds=new Set(state.questions.map(question=>question.aula));
   const groups=state.data.groups.filter(group=>group.items.some(lesson=>lessonIds.has(lesson.key)));
   const subjects=[...new Set(groups.map(group=>group.section))];
@@ -267,7 +375,15 @@ function renderQuestionBank() {
   const keys=new Set(visible.flatMap(group=>group.items.map(item=>item.key)));
   const questions=state.questions.filter(question=>{
     if ((questionSubject||questionGroup)&&!keys.has(question.aula)) return false;
-    const answered=Object.hasOwn(state.study.answers,question.id);
+    const answer=Object.hasOwn(state.study.answers,question.id)?state.study.answers[question.id]:null;
+    const answered=Boolean(answer);
+    const info=metadata(question,index);
+    if (questionLevel && Number(questionLevel)!==info.level) return false;
+    if (questionSubtopic && question.aula!==questionSubtopic) return false;
+    if (questionReference && questionReference!==info.reference) return false;
+    if (questionStatus==='errors' && (!answer || answer.correct)) return false;
+    if (questionStatus==='favorites' && !state.study.favorites[question.id]) return false;
+    if (query && !normalize(info.topic+' '+info.subtopic+' '+question.enunciado).includes(query)) return false;
     if (questionStatus==='pending'&&answered||questionStatus==='done'&&!answered) return false;
     if (questionOrigin==='bbf'&&!identifiedInBbf(question)) return false;
     if (questionOrigin==='ita'&&!/Adaptada do ITA/i.test(question.origem||'')) return false;
@@ -286,14 +402,23 @@ function renderQuestionBank() {
     '<section class="panel padded question-filters" aria-label="Filtros do banco"><div class="question-filter-grid">'+
     field('question-subject','Matéria',[['','Todas'],...subjects.map(subject=>[subject,subject])],questionSubject)+
     field('question-module','Módulo',[['','Todos'],...selectable.map(group=>[group.id,group.title])],questionGroup)+
-    field('question-status','Andamento',[['','Todas'],['pending','Para responder'],['done','Respondidas']],questionStatus)+
+    field('question-status','Andamento',[['','Todas'],['pending','Para responder'],['done','Respondidas'],['errors','Caderno de erros'],['favorites','Favoritas']],questionStatus)+
     field('question-origin','Origem',[['','Todas'],['bbf','Identificadas no BBF'],['ita','Adaptações do ITA'],['author','Autorais'],['expanded','Treino ampliado']],questionOrigin)+
+    field('question-reference','Referência',[['','Todas'],...references.map(value=>[value,value])],questionReference)+
+    field('question-level','Dificuldade',[['','Todas'],...levels.slice(1).map((level,i)=>[String(i+1),level])],questionLevel)+
+    (questionGroup?field('question-subtopic','Subassunto',[['','Todos'],...visible.flatMap(group=>group.items.filter(item=>lessonIds.has(item.key)).map(item=>[item.key,item.title]))],questionSubtopic):'')+
+    '<form id="question-search" class="file-label"><label for="question-query">Buscar enunciados</label><div class="actions"><input id="question-query" name="query" type="search" maxlength="120" value="'+mark(questionQuery)+'"><button>Buscar</button></div></form>'+
     '</div><p class="question-count" tabindex="-1">'+(questions.length?(offset+1)+'–'+Math.min(offset+bankPageSize,questions.length)+' de ':'')+questions.length+' questões</p></section>'+result;
 }
 
 async function render() {
   renderVersion++;
+  const oldVideo=view.querySelector('#local-video');
+  if (oldVideo) {
+    oldVideo.pause();
+  }
   if (state.mediaUrl) { URL.revokeObjectURL(state.mediaUrl); state.mediaUrl=null; }
+  clearInterval(examTimer);
   for (const anchor of nav.querySelectorAll('a')) {
     if (anchor.hash==='#'+state.area) anchor.setAttribute('aria-current','page');
     else anchor.removeAttribute('aria-current');
@@ -304,11 +429,17 @@ async function render() {
   if (state.area==='inicio') { view.innerHTML=dashboard(state); return; }
   if (state.area==='cronograma') { view.innerHTML=schedule(state); return; }
   if (state.area==='revisoes') { view.innerHTML=revisions(state); return; }
-  if (state.area==='desempenho') { view.innerHTML=performance(state); return; }
+  if (state.area==='desempenho') { view.innerHTML=performanceView(state); return; }
   if (state.area==='questoes') return renderQuestionBank();
+  if (state.area==='simulados') {
+    view.innerHTML=examsView(state);
+    examQuestionAt=performance.now();
+    if (state.study.activeExam) examTimer=setInterval(safe(tickExam),500);
+    return;
+  }
   if (state.area==='aulas' && currentGroup()) return showLesson();
   const heading=state.area==='aulas'?pageHeading('Aulas','Encontre as aulas recuperadas por matéria e módulo.'):pageHeading('Apostilas','Consulte os materiais por área ou busque por assunto.');
-  if (!state.data.groups.length) {
+  if (!state.data.groups.length && !state.data.documents.length) {
     view.innerHTML=heading+'<section class="panel">'+empty('book','Seu acervo ainda está vazio','Importe o pacote recuperado do BBF para carregar os conteúdos.','<a class="button" href="#importar">Importar acervo</a>')+'</section>';
     return;
   }
@@ -320,9 +451,9 @@ async function render() {
 function openLesson(key) {
   const group=state.data.groups.find(item=>item.items.some(lesson=>lesson.key===key));
   if (!group) return;
-  state.module=group.id;
-  state.lesson=key;
-  navigate('aulas');
+  const target='aulas/'+encodeURIComponent(key);
+  if (location.hash==='#'+target) return;
+  location.hash=target;
 }
 
 document.addEventListener('click',safe(async event=>{
@@ -331,7 +462,71 @@ document.addEventListener('click',safe(async event=>{
     if (event.target.closest('#nav a')) closeMenu();
     return;
   }
-  if (button.dataset.questionStep) {
+  if (button.dataset.openMaterial) {
+    const file=button.dataset.openMaterial;
+    if (!/^\/materials\/[a-z0-9_-]+\.pdf$/i.test(file)) return;
+    dialog.innerHTML='<header><h2 id="task-title">'+mark(button.dataset.materialTitle)+'</h2><button class="icon-button ghost" data-close-dialog aria-label="Fechar">×</button></header><iframe class="document-frame" title="'+mark(button.dataset.materialTitle)+'" src="'+mark(file)+'"></iframe>';
+    dialog.showModal();
+  } else if (button.dataset.examResult) {
+    state.examResult=button.dataset.examResult;
+    await render();
+  } else if (button.dataset.favorite) {
+    const id=button.dataset.favorite;
+    const next=await saveStudy(study=>{
+      const favorites={...study.favorites};
+      if (favorites[id]) delete favorites[id];
+      else favorites[id]=true;
+      return {...study,favorites};
+    });
+    button.setAttribute('aria-pressed',String(Boolean(next.favorites[id])));
+    button.textContent=next.favorites[id]?'Favoritada':'Favoritar';
+  } else if (button.dataset.queueCard) {
+    const id=button.dataset.queueCard;
+    await saveStudy(study=>({...study,cards:{...study.cards,[id]:{...(study.cards[id] ?? {ease:2.5,interval:1,repetitions:0,lapses:0}),due:today()}}}));
+    notify('Questão adicionada à fila de revisão.');
+  } else if (button.dataset.card) {
+    button.disabled=true;
+    const id=button.dataset.card;
+    await saveStudy(study=>({...study,cards:{...study.cards,[id]:rateCard(study.cards[id],button.dataset.grade,today())}}));
+    await render();
+    notify('Revisão registrada.');
+  } else if (button.dataset.practiceGroup) {
+    const group=state.data.groups.find(row=>row.id===button.dataset.practiceGroup);
+    if (!group) return;
+    Object.assign(state,{questionSubject:group.section,questionGroup:group.id,questionStatus:'',questionOrigin:'',questionLevel:'',questionSubtopic:'',questionReference:'',questionQuery:'',questionPage:0});
+    navigate('questoes');
+  } else if (button.dataset.examStep) {
+    state.examPosition+=Number(button.dataset.examStep);
+    await render();
+  } else if (button.hasAttribute('data-finish-exam')) {
+    if (button.dataset.confirm!=='true') {
+      button.dataset.confirm='true';
+      button.textContent='Confirmar entrega';
+      notify('As questões sem resposta ficarão em branco.');
+      return;
+    }
+    await finishExam(state.study.activeExam?.id);
+  } else if (button.hasAttribute('data-preferences')) {
+    dialog.innerHTML=preferencesDialog(state);
+    dialog.showModal();
+  } else if (button.hasAttribute('data-generate-plan')) {
+    if (!state.study.preferences?.minutes.some(Boolean)) {
+      dialog.innerHTML=preferencesDialog(state);
+      dialog.showModal();
+      notify('Defina sua disponibilidade para gerar o plano.');
+      return;
+    }
+    const from=state.selected && state.selected>=today()?state.selected:today();
+    await saveStudy(study=>({...study,tasks:planWeek(study,recommend(state.data.groups,state.questions,study,from),from,()=>crypto.randomUUID())}));
+    state.selected=from;
+    state.week=monday(from);
+    await render();
+    notify('Planejamento dos próximos sete dias atualizado.');
+  } else if (button.dataset.calendarMode) {
+    state.calendarMode=button.dataset.calendarMode;
+    await render();
+    view.querySelector('[data-calendar-mode][aria-pressed="true"]')?.focus();
+  } else if (button.dataset.questionStep) {
     state.questionPage=Math.max(0,state.questionPage+Number(button.dataset.questionStep));
     renderQuestionBank();
     view.querySelector('.question-count')?.focus();
@@ -354,12 +549,18 @@ document.addEventListener('click',safe(async event=>{
   } else if (button.hasAttribute('data-close-dialog')) {
     dialog.close();
   } else if (button.dataset.day) {
-    state.selected=button.dataset.day; await render();
+    state.selected=button.dataset.day; state.week=monday(state.selected); await render();
     view.querySelector('[data-day][aria-pressed="true"]')?.focus();
   } else if (button.dataset.week) {
     const delta=Number(button.dataset.week);
-    state.week=delta?addDays(state.week||monday(today()),delta):monday(today());
-    state.selected=delta?state.week:today();
+    const selected=state.selected||today();
+    if (!delta) state.selected=today();
+    else if (state.calendarMode==='mes') {
+      const month=new Date(selected.slice(0,7)+'-01T12:00:00Z');
+      month.setUTCMonth(month.getUTCMonth()+Math.sign(delta));
+      state.selected=month.toISOString().slice(0,10);
+    } else state.selected=addDays(selected,delta);
+    state.week=monday(state.selected);
     await render();
     view.querySelector('[data-week="'+delta+'"]')?.focus();
   } else if (button.dataset.reviewFilter) {
@@ -387,11 +588,12 @@ document.addEventListener('click',safe(async event=>{
   } else if (button.dataset.openLesson) {
     openLesson(button.dataset.openLesson);
   } else if (button.dataset.module) {
-    state.module=button.dataset.module; state.lesson=currentGroup().items[0]?.key; await render();
+    const group=state.data.groups.find(item=>item.id===button.dataset.module);
+    if (group?.items[0]) openLesson(group.items[0].key);
   } else if (button.dataset.lesson) {
-    state.lesson=button.dataset.lesson; await render();
+    openLesson(button.dataset.lesson);
   } else if (button.hasAttribute('data-catalog')) {
-    state.module=null; state.lesson=null; await render();
+    location.hash='aulas';
   } else if (button.hasAttribute('data-done')) {
     const lesson=currentLesson();
     if (!lesson) return;
@@ -411,7 +613,16 @@ dialog.addEventListener('submit',safe(async event=>{
   const button=event.submitter;
   if (button) button.disabled=true;
   try {
-    const task=validateTask(Object.fromEntries(new FormData(form)));
+    const values=Object.fromEntries(new FormData(form));
+    if (form.id==='preferences-form') {
+      const preferences=validatePreferences(values);
+      await saveStudy(study=>({...study,preferences}));
+      dialog.close();
+      await render();
+      notify('Preferências salvas.');
+      return;
+    }
+    const task=validateTask(values);
     const original=state.study.tasks.find(row=>row.id===form.dataset.edit);
     const tasks=original?state.study.tasks.map(row=>row.id===original.id?{...row,...task}:row):
       [...state.study.tasks,{...task,id:crypto.randomUUID(),doneDate:null}];
@@ -430,6 +641,7 @@ view.addEventListener('change',safe(async event=>{
   if (filter) {
     state[filter]=event.target.value;
     if (target==='question-subject') state.questionGroup='';
+    if (target==='question-subject'||target==='question-module') state.questionSubtopic='';
     state.questionPage=0;
     renderQuestionBank();
     view.querySelector('#'+target)?.focus();
@@ -445,16 +657,104 @@ view.addEventListener('change',safe(async event=>{
   notify('Vídeo vinculado à aula ' + lesson.title + '.');
 }));
 
+view.addEventListener('focusin',event=>{
+  const form=event.target.closest('form[data-question]');
+  if (form && !activeQuestions.has(form)) activeQuestions.set(form,performance.now());
+});
+
+async function tickExam() {
+  const exam=state.study.activeExam;
+  const label=view.querySelector('#exam-timer');
+  if (!exam || !label) return;
+  const seconds=Math.max(0,Math.ceil((exam.ends-Date.now())/1000));
+  label.textContent=formatSeconds(seconds);
+  if (!seconds) {
+    clearInterval(examTimer);
+    await finishExam(exam.id);
+  }
+}
+
+async function finishExam(id) {
+  if (!id) return;
+  const byId=new Map(state.questions.map(question=>[question.id,question]));
+  await saveStudy(study=>{
+    const exam=study.activeExam;
+    if (exam?.id!==id) return study;
+    let next=study;
+    const date=today();
+    for (const questionId of exam.ids) {
+      const question=byId.get(questionId);
+      const choice=exam.picks[questionId];
+      if (!question || !Number.isInteger(choice)) continue;
+      next=registerAttempt(next,question,choice,date,id+':'+questionId,exam.timings[questionId],id);
+    }
+    return {...next,activeExam:null,exams:[...next.exams,{...exam,date,seconds:Math.min(exam.duration,Math.max(0,Math.round((Date.now()-exam.started)/1000)))}]};
+  });
+  state.examResult=id;
+  await render();
+  notify('Simulado corrigido. Veja os resultados por disciplina.');
+}
+
 view.addEventListener('submit',safe(async event=>{
   event.preventDefault();
   const form=event.target;
   const values=new FormData(form);
-  if(form.dataset.question) {
+  if (form.id==='question-search') {
+    state.questionQuery=String(values.get('query') ?? '');
+    state.questionPage=0;
+    renderQuestionBank();
+    view.querySelector('.question-count')?.focus();
+    return;
+  }
+  if (form.id==='exam-config') {
+    const count=Number(values.get('count'));
+    const minutes=Number(values.get('minutes'));
+    if (!Number.isInteger(count) || count<1 || count>50 || !Number.isInteger(minutes) || minutes<1 || minutes>180) throw Error('Informe de 1 a 50 questões e de 1 a 180 minutos.');
+    const ids=examQuestions(state.questions,catalogIndex(state.data.groups),{...Object.fromEntries(values),count},pool=>{
+      for (let i=pool.length-1;i>0;i--) {
+        const j=Math.floor(Math.random()*(i+1));
+        [pool[i],pool[j]]=[pool[j],pool[i]];
+      }
+      return pool;
+    });
+    if (ids.length<count) throw Error('Há '+ids.length+' questões neste recorte. Reduza a quantidade ou altere os filtros.');
+    const started=Date.now();
+    await saveStudy(study=>study.activeExam?study:{...study,activeExam:{id:crypto.randomUUID(),ids,picks:{},timings:{},started,duration:minutes*60,ends:started+minutes*60000}});
+    state.examPosition=0;
+    await render();
+    return;
+  }
+  if (form.id==='exam-answer') {
+    const id=form.dataset.id;
+    const question=state.questions.find(row=>row.id===id);
+    const exam=state.study.activeExam;
+    if (!question || !exam || !values.has('choice')) return;
+    if (Date.now()>=exam.ends) { await finishExam(exam.id); return; }
+    const choice=Number(values.get('choice'));
+    if (!Number.isInteger(choice) || choice<0 || choice>=question.alternativas.length) throw Error('Escolha uma alternativa.');
+    const seconds=Math.round((performance.now()-examQuestionAt)/1000);
+    const updated=await saveStudy(study=>{
+      if (study.activeExam?.id!==exam.id) return study;
+      const active=study.activeExam;
+      return {...study,activeExam:{...active,picks:{...active.picks,[id]:choice},timings:{...active.timings,[id]:(active.timings[id]??0)+seconds}}};
+    });
+    if (updated.activeExam?.id!==exam.id) { await render(); return; }
+    state.examPosition=Math.min(state.examPosition+1,exam.ids.length-1);
+    await render();
+    notify('Resposta salva.');
+    return;
+  }
+  if (form.dataset.question) {
     const question=state.questions.find(row=>row.id===form.dataset.question);
+    if (!question || !values.has('choice')) return;
+    const start=activeQuestions.get(form);
     const chosen=Number(values.get('choice'));
-    const answers={...state.study.answers,[question.id]:{choice:chosen,correct:chosen===question.gabarito,date:today()}};
-    await saveStudy({...state.study,answers});
-    form.querySelector('.answer').textContent=feedback(question,chosen);
+    if (event.submitter) event.submitter.disabled=true;
+    try {
+      await saveStudy(study=>registerAttempt(study,question,chosen,today(),crypto.randomUUID(),start==null?null:(performance.now()-start)/1000));
+      activeQuestions.delete(form);
+      form.querySelector('.answer').innerHTML=feedback(question,chosen);
+    } finally { if (event.submitter) event.submitter.disabled=false; }
     return;
   }
   if(form.id==='add-question') {
@@ -480,6 +780,8 @@ async function start() {
   state.progress=(await entry('data','progress'))||{};
   state.study={...emptyStudy(),...await entry('data','study')};
   state.area=activeRoute();
-  await render();
+  applyLessonLocation();
+  if (state.study.activeExam?.ends<=Date.now()) await finishExam(state.study.activeExam.id);
+  else await render();
 }
 start().catch(error=>{ notify('Falha ao abrir o armazenamento local. '+error.message); showImports(); });

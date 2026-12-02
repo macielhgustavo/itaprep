@@ -1,8 +1,12 @@
-# ITA Prep
+# Básico Bem Feito
 
-Reconstrução independente de uma plataforma de preparação para o ITA. Inclui cronograma, catálogo de aulas, apostilas, banco de questões, simulados, relatórios, conquistas, configurações e armazenamento SQLite.
+A versão publicada é o [BBF na Vercel](https://bbf-recuperacao.vercel.app/). O código principal fica em [restauracao/](restauracao/), com [instruções de execução](restauracao/README.md), [arquitetura](restauracao/ARCHITECTURE.md) e [contratos para o Studium](restauracao/INTEGRATION_PLAN.md).
 
-## Executar
+## Protótipo histórico Node/SQLite
+
+O protótipo anterior permanece em `src/` e `public/` para manutenção e execução local. A Vercel serve a versão estática em `restauracao/`.
+
+### Executar o protótipo
 
 Requer Node.js 22.13 ou superior. No ZIP, entre na pasta `reconstructed`. No repositório GitHub, execute na raiz.
 
@@ -21,9 +25,7 @@ Use `STUDY_CATALOG=/caminho/catalogo.json` e `STUDY_MEDIA=/caminho/para/midias`.
 
 ## Documentação
 
-- INVENTORY.md detalha rotas, fluxos e grau de reconstrução.
 - ARCHITECTURE.md, API_MAP.md e DATA_MODEL.md descrevem arquitetura e contratos.
-- REVERSE_ENGINEERING.md registra evidências e limitações.
 - INTEGRATION_PLAN.md descreve uma futura conexão opcional com Studium.
 
 Separação dos artefatos no ZIP: `reconstructed/` é o código novo, `recovered/` contém o inventário de evidências do browser e `screenshots/` contém as referências visuais. Login multiusuário, migração do acervo original, cobrança e dados históricos exigem implementação ou fontes adicionais.
