@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { emptyStudy } from '../study.mjs';
-import { attemptsOf, catalogIndex, examQuestions, metadata, planWeek, rateCard, recommend, registerAttempt, subjectMetrics, validatePreferences } from '../learning.mjs';
+import { attemptsOf, catalogIndex, examQuestions, metadata, rateCard, recommend, registerAttempt, subjectMetrics, validatePreferences } from '../learning.mjs';
+import { buildWeeklyPlan, distributeGoal, readStudyTime, weekCapacity } from '../planner.mjs';
 import { examSummary } from '../extras.mjs';
 import { mathText } from '../math.mjs';
 import { mergeStudyExport, readStudyExport } from '../portable.mjs';
@@ -44,17 +45,48 @@ test('analytics uses graded attempts and excludes missing timing samples',()=>{
   assert.equal(metadata(question,catalogIndex([group])).reference,'');
 });
 
-test('planner reschedules overdue work, respects availability, and preserves prior task objects',()=>{
-  const task={id:'task',date:'2026-12-01',title:'Leitura',minutes:25,kind:'Leitura',doneDate:null};
-  const prefs=validatePreferences({goal:'ITA / IME',weekly:110,minutes2:60,minutes4:50});
-  const study={...emptyStudy(),tasks:[task],preferences:prefs};
+test('planner allocates the weekly target within per-day availability and preserves edits and completed work',()=>{
+  const monday='2026-12-07';
+  const base={title:'Leitura',kind:'Leitura',minutes:25,doneDate:null};
+  const tasks=[
+    {...base,id:'old',date:'2026-12-01'},
+    {...base,id:'manual',date:monday},
+    {...base,id:'done',date:'2026-12-08',generated:true,doneDate:day},
+    {...base,id:'replace',date:monday,generated:true},
+  ];
+  const preferences=validatePreferences({goal:'ITA / IME',weekly:110,minutes0:60,minutes1:50});
+  const study={...emptyStudy(),tasks,preferences};
+  const bank=Array.from({length:24},(_,i)=>({...question,id:'q'+(i+1)}));
   let counter=0;
-  const planned=planWeek(study,recommend([group],[question],study,day),day,()=>`plan${++counter}`);
-  assert.equal(task.date,'2026-12-01');
-  assert.equal(planned.find(row=>row.id==='task').date,day);
-  assert.equal(planned.filter(row=>row.date===day).reduce((sum,row)=>sum+row.minutes,0),55);
-  assert.ok(planned.every(row=>[day,'2026-12-04'].includes(row.date)));
-  assert.throws(()=>validatePreferences({goal:'Fundamentos',minutes0:361}));
+  const plan=buildWeeklyPlan({study,progress:{},groups:[group],questions:bank,week:monday,date:day,id:()=>`plan${++counter}`});
+  assert.equal(plan.total,110);
+  assert.equal(plan.tasks.some(row=>row.id==='replace'),false);
+  assert.equal(plan.tasks.find(row=>row.id==='old').date,'2026-12-01');
+  assert.ok(plan.tasks.some(row=>row.id==='manual')&&plan.tasks.some(row=>row.id==='done'));
+  assert.deepEqual(plan.tasks.filter(row=>row.date>=monday).reduce((totals,row)=>({...totals,[row.date]:(totals[row.date]??0)+row.minutes}),{}),
+    {[monday]:60,'2026-12-08':50});
+  const questionIds=plan.blocks.flatMap(row=>row.questionIds??[]);
+  assert.ok(plan.blocks.some(row=>row.lesson==='m1:01') && questionIds.length);
+  assert.equal(new Set(questionIds).size,questionIds.length);
+  const carried=buildWeeklyPlan({study,progress:{},groups:[group],questions:bank,week:monday,date:day,id:()=>`plan${++counter}`,moveOverdue:true});
+  assert.equal(carried.total,110);
+  assert.equal(carried.tasks.find(row=>row.id==='old').date,monday);
+  assert.equal(tasks[0].date,'2026-12-01');
+});
+
+test('planner accepts local time formats and exposes shortages instead of overbooking',()=>{
+  assert.equal(readStudyTime('3,5',720),210);
+  assert.equal(readStudyTime('3:30',720),210);
+  assert.equal(readStudyTime('3h30',720),210);
+  assert.equal(readStudyTime('45 min',720),45);
+  assert.throws(()=>readStudyTime('3:81',720));
+  assert.throws(()=>validatePreferences({goal:'Fundamentos',minutes0:721}));
+  assert.deepEqual(distributeGoal(1200,[true,true,false,false,false,false,false]),[600,600,0,0,0,0,0]);
+  assert.deepEqual(distributeGoal(1200,[true,false,false,false,false,false,false]),[720,0,0,0,0,0,0]);
+  const capacity=weekCapacity([],{weekly:1200,minutes:[180,300,240,240,240,0,0]},day,day);
+  assert.equal(capacity.available,720);
+  assert.equal(capacity.shortfall,480);
+  assert.deepEqual(capacity.budget,[0,0,240,240,240,0,0]);
 });
 
 test('exam filters work and unanswered questions count toward the total',()=>{
@@ -97,6 +129,15 @@ test('full catalog keeps all baseline IDs and has unique prompts and choices',as
     assert.equal(data.groups.flatMap(group=>group.items).length,372);
     assert.equal(data.documents.flatMap(group=>group.items).length,400);
     assert.equal(questions.length,1266);
+    const preferences={goal:'ITA / IME',weekly:1200,minutes:[180,300,240,240,240,0,0]};
+    const plan=buildWeeklyPlan({study:{...emptyStudy(),preferences},progress:{},groups:data.groups,questions,week:'2026-12-07',date:day,id:()=>crypto.randomUUID()});
+    assert.equal(plan.total,1200);
+    assert.deepEqual(Object.values(plan.blocks.reduce((totals,row)=>({...totals,[row.date]:(totals[row.date]??0)+row.minutes}),{})),[180,300,240,240,240]);
+    const lessonKeys=new Set(data.groups.flatMap(group=>group.items.map(lesson=>lesson.key)));
+    const questionKeys=new Set(questions.map(question=>question.id));
+    assert.ok(plan.blocks.every(row=>row.kind==='Aula'?lessonKeys.has(row.lesson):row.questionIds.every(id=>questionKeys.has(id))));
+    assert.ok(plan.blocks.some(row=>row.kind==='Aula')&&plan.blocks.some(row=>row.kind==='Questões'));
+
     assert.equal(new Set(questions.map(question=>question.id)).size,questions.length);
     assert.equal(new Set(questions.map(question=>question.enunciado.trim().toLowerCase())).size,questions.length);
     for(const row of questions) {

@@ -13,7 +13,7 @@ Aplicação de estudos independente com aulas, apostilas, questões nativas, cro
 
 - Abra uma aula para reproduzir a referência concedida pelo Drive ou vincular um MP4/WebM autorizado. É possível vincular vários arquivos com os nomes exatos do catálogo pela aba Meu acervo. A retomada automática pelo tempo salvo cobre vídeos em `video`.
 - Para hospedar arquivos próprios, coloque o vídeo em `/media/` e use `file` na referência da aula. O mesmo campo aceita um PDF em `/materials/` na entrada da apostila.
-- Defina os dias disponíveis e a meta semanal no Cronograma. A geração usa os sete dias a partir da seleção atual e redistribui pendências dentro do tempo disponível.
+- No Cronograma, selecione Montar meu plano, informe a meta semanal e ajuste as horas de cada dia. Escolha a semana e gere aulas e listas de questões do acervo. Cada bloco abre sua aula ou lista. Ao ajustar o plano, as atividades manuais, editadas e concluídas são preservadas.
 - Corrija questões na própria tela. Um erro entra na fila de revisão; favoritos e filtros ficam no banco de questões. Avalie o cartão em Revisões para agendar a próxima tentativa.
 - Simulados salvam cada escolha, mantêm o prazo ao recarregar e registram a entrega no histórico.
 - Use Meu acervo para exportar ou mesclar progresso. Arquivos de mídia e simulados em andamento permanecem no navegador de origem. O importador de questões continua aceitando `versao: 1`, com gabarito indexado a partir de zero. `nivel` é opcional e aceita valores de 1 a 6. Fórmulas marcadas com `\( ... \)` aceitam frações, raízes, subscritos e expoentes.

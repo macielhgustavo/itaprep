@@ -1,3 +1,4 @@
+import { taskAction } from './planner-view.mjs';
 import { adaptivePanel, analytics, reviewCards } from './extras.mjs';
 import { addDays, dateLabel, monday, reviewsFor, stats, today } from './study.mjs';
 import { esc, empty, icon, pageHeading } from './ui.mjs';
@@ -7,7 +8,7 @@ const newTask = `<button class="primary" data-new-task>${icon('plus')} Nova ativ
 const lessonNames = state => Object.fromEntries(state.data.groups.flatMap(group=>group.items.map(item=>[item.key,item.title])));
 const queue = (state, date) => reviewsFor(state.study,date,lessonNames(state));
 
-const taskRow = task => `<li class="study-row"><button class="toggle" data-task-done="${esc(task.id)}" aria-pressed="${Boolean(task.doneDate)}" aria-label="${task.doneDate?'Reabrir':'Concluir'} ${esc(task.title)}">${icon('check')}</button><div class="row-body"><strong>${esc(task.title)}</strong><span>${esc(task.kind)} <b>·</b> ${task.minutes} min</span></div>${task.kind==='Aula'&&task.lesson?`<button data-open-lesson="${esc(task.lesson)}">Abrir</button>`:task.kind==='Questões'&&task.group?`<button data-practice-group="${esc(task.group)}">Praticar</button>`:task.kind==='Revisão'?'<a href="#revisoes" class="button">Revisar</a>':''}<button class="icon-button ghost" data-task-edit="${esc(task.id)}" aria-label="Editar ${esc(task.title)}">${icon('edit')}</button></li>`;
+const taskRow = task => `<li class="study-row"><button class="toggle" data-task-done="${esc(task.id)}" aria-pressed="${Boolean(task.doneDate)}" aria-label="${task.doneDate?'Reabrir':'Concluir'} ${esc(task.title)}">${icon('check')}</button><div class="row-body"><strong>${esc(task.title)}</strong><span>${esc(task.kind)} <b>·</b> ${task.minutes} min</span></div>${taskAction(task)}<button class="icon-button ghost" data-task-edit="${esc(task.id)}" aria-label="Editar ${esc(task.title)}">${icon('edit')}</button></li>`;
 const list = (rows, render) => '<ul class="study-list">'+rows.map(render).join('')+'</ul>';
 const sectionHeader = (title,detail='',action='') => `<div class="section-head"><div><h2>${title}</h2>${detail?'<p>'+detail+'</p>':''}</div>${action}</div>`;
 const nextLink = (route,label) => `<a class="text-link" href="#${route}">${label} ${icon('arrow')}</a>`;
@@ -50,30 +51,6 @@ export function dashboard(state) {
   <section class="panel">${sectionHeader('Retomar os estudos')}${next ? empty('play',next.title,'Continue pelo próximo conteúdo do acervo.',`<button class="button" data-open-lesson="${esc(next.key)}">Abrir aula ${icon('arrow')}</button>`) : empty('book',totalLessons?'Catálogo concluído':'Carregue seu acervo',totalLessons?'Você pode praticar questões ou retomar uma aula.':'Importe as aulas e apostilas recuperadas do BBF.',nextLink(totalLessons?'questoes':'importar',totalLessons?'Praticar':'Importar acervo'))}</section></div>`+adaptivePanel(state)+
     '<section class="panel">'+sectionHeader('Progresso por disciplina','',nextLink('desempenho','Ver detalhes'))+
     '<ul class="study-list">'+[...bySubject].map(([name,row])=>'<li class="study-row subject-progress"><strong>'+esc(name)+'</strong><progress aria-label="'+esc(name)+'" value="'+row.done+'" max="'+row.total+'"></progress><span>'+row.done+' / '+row.total+'</span></li>').join('')+'</ul></section>';
-}
-
-export function schedule(state) {
-  const date=today();
-  const start=state.week||monday(date);
-  const days=Array.from({length:7},(_,i)=>addDays(start,i));
-  const todayInWeek=days.includes(date);
-  const selected=days.includes(state.selected)?state.selected:todayInWeek?date:start;
-  const tasks=state.study.tasks.filter(task=>task.date===selected);
-  const planned = '<div class="actions"><button data-preferences>Disponibilidade e metas</button><button data-generate-plan>Planejar 7 dias</button>'+newTask+'</div>';
-  const mode=state.calendarMode || 'semana';
-  const selector='<div class="segment" aria-label="Formato do calendário">'+[['dia','Dia'],['semana','Semana'],['mes','Mês']].map(([key,label])=>'<button data-calendar-mode="'+key+'" aria-pressed="'+(mode===key)+'">'+label+'</button>').join('')+'</div>';
-  const first=selected.slice(0,7)+'-01';
-  const nextMonth=new Date(first+'T12:00:00Z');
-  nextMonth.setUTCMonth(nextMonth.getUTCMonth()+1);
-  const monthLength=new Date(+nextMonth-86400000).getUTCDate();
-  const visible=mode==='mes'?Array.from({length:monthLength},(_,i)=>addDays(first,i)):mode==='dia'?[selected]:days;
-  const movement=mode==='mes'?32:mode==='dia'?1:7;
-  return pageHeading('Cronograma','Distribua suas aulas, leituras e questões.',planned)+selector+
-    `<section class="panel calendar">${sectionHeader(esc(dateLabel(selected,{month:'long',year:'numeric'})),mode==='semana'?esc(dateShort(start)+' – '+dateShort(days.at(-1))):'',`<div class="actions"><button class="icon-button" data-week="${-movement}" aria-label="Período anterior">${icon('left')}</button><button data-week="0">Hoje</button><button class="icon-button" data-week="${movement}" aria-label="Próximo período">${icon('right')}</button></div>`)}<div class="calendar-grid">${visible.map(day=>{
-      const number=state.study.tasks.filter(task=>task.date===day).length;
-      return `<button data-day="${day}" aria-pressed="${day===selected}" aria-label="${dateLabel(day,{weekday:'long',day:'numeric',month:'long'})}${day===date?', hoje':''}"><span>${dateLabel(day,{weekday:'short'}).replace('.','')}</span><b>${Number(day.slice(-2))}</b><small>${number?number+' '+(number===1?'atividade':'atividades'):'—'}</small></button>`;
-    }).join('')}</div></section>
-    <section class="panel">${sectionHeader(esc(dateLabel(selected,{weekday:'long',day:'numeric',month:'long'})),tasks.length?tasks.filter(task=>task.doneDate).length+' de '+tasks.length+' concluídas':'')}${tasks.length?list(tasks,taskRow):empty('calendar','Nenhuma atividade neste dia','Escolha uma matéria ou defina um bloco de estudo.',`<button class="button" data-new-task="${selected}">${icon('plus')} Agendar neste dia</button>`)}</section>`;
 }
 
 export function revisions(state) {

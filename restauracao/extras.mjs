@@ -70,14 +70,6 @@ export function examsView(state) {
     panel('Novo simulado',form)+panel('Histórico',history.length?'<ul class="study-list">'+history.join('')+'</ul>':'<p class="muted">Seus resultados aparecerão aqui após o primeiro simulado.</p>');
 }
 
-export function preferencesDialog(state) {
-  const prefs=state.study.preferences ?? {minutes:[0,0,0,0,0,0,0],goal:'Fundamentos',weekly:0};
-  return '<form id="preferences-form"><header><h2 id="task-title">Disponibilidade e metas</h2><button class="icon-button ghost" type="button" data-close-dialog aria-label="Fechar">×</button></header>'+
-    select('goal','Objetivo',['Fundamentos','ENEM','ITA / IME'].map(goal=>option(goal,goal,goal===prefs.goal)))+
-    '<div class="availability">'+['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'].map((day,i)=>'<label class="file-label">'+day+'<input type="number" min="0" max="360" required name="minutes'+i+'" value="'+prefs.minutes[i]+'"></label>').join('')+
-    '</div><label class="file-label">Meta semanal em minutos<input type="number" min="0" max="2520" required name="weekly" value="'+prefs.weekly+'"></label><p id="form-error" class="form-error" role="alert"></p><div class="dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button class="primary">Salvar preferências</button></div></form>';
-}
-
 export function adaptivePanel(state) {
   const recommendations=recommend(state.data.groups,state.questions,state.study,today());
   const distinct=new Map();

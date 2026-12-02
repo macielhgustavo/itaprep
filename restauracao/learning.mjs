@@ -1,4 +1,4 @@
-import { addDays, validateTask } from './study.mjs';
+import { addDays } from './study.mjs';
 
 export const levels = ['', 'Fundamentos', 'Aplicação direta', 'Consolidação', 'Contextualizadas', 'Avançadas', 'Alta complexidade'];
 
@@ -133,7 +133,7 @@ export function recommend(groups, questions, study, date) {
     const candidate = [...(questionsByGroup.get(target.id) ?? [])].sort((a,b) => Number(seen.has(a.id))-Number(seen.has(b.id)) ||
       Math.abs(metadata(a,index).level-level)-Math.abs(metadata(b,index).level-level))[0];
     const priority = due*100 + (metric ? (1-metric.mastery)*32 : 9) + Number(Boolean(prerequisite));
-    return { group:target, sourceGroup:group.id, action, reason, lesson:candidate?.aula ?? target.items[0]?.key, priority };
+    return { group:target, sourceGroup:group.id, action, reason, lesson:candidate?.aula ?? target.items[0]?.key, priority, level };
   }).sort((a,b) => b.priority-a.priority);
 }
 
@@ -141,40 +141,10 @@ export function validatePreferences(values) {
   const minutes = Array.from({length:7},(_,i)=>Number(values['minutes'+i] ?? 0));
   const goal = String(values.goal ?? '');
   const weekly = Number(values.weekly ?? 0);
-  if (!minutes.every(value=>Number.isInteger(value) && value >= 0 && value <= 360)) throw Error('Use de 0 a 360 minutos para cada dia.');
+  if (!minutes.every(value=>Number.isInteger(value) && value >= 0 && value <= 720)) throw Error('Use até 12 horas por dia.');
   if (!['Fundamentos','ENEM','ITA / IME'].includes(goal)) throw Error('Escolha um objetivo acadêmico.');
-  if (!Number.isInteger(weekly) || weekly < 0 || weekly > 2520) throw Error('Informe uma meta semanal entre 0 e 2.520 minutos.');
+  if (!Number.isInteger(weekly) || weekly < 0 || weekly > 5040) throw Error('Informe uma meta de até 84 horas por semana.');
   return { minutes, goal, weekly };
-}
-
-export function planWeek(study, recommendations, from, id) {
-  const availability = study.preferences?.minutes ?? [];
-  const tracks = [...new Set(recommendations.map(row => row.group.section))];
-  const choices = tracks.map(subject => recommendations.filter(row => row.group.section === subject));
-  const selected = new Set();
-  const tasks = study.tasks.filter(task => !task.generated || task.doneDate || task.date < from || task.date > addDays(from,6)).map(task => ({...task}));
-  const overdue = tasks.filter(task => !task.doneDate && task.date < from).sort((a,b)=>a.date.localeCompare(b.date));
-  let turn = 0;
-  for (let i=0; i<7; i++) {
-    const date = addDays(from,i);
-    const weekday = (new Date(date+'T12:00:00Z').getUTCDay()+6)%7;
-    let budget = (availability[weekday] ?? 0) - tasks.filter(row=>row.date === date).reduce((sum,row)=>sum+row.minutes,0);
-    for (const task of overdue) {
-      if (task.date >= from || task.minutes > budget) continue;
-      task.date = date;
-      budget -= task.minutes;
-    }
-    while (budget >= 15 && tracks.length) {
-      const inTrack = choices[turn++ % tracks.length];
-      const item = inTrack.find(row=>!selected.has(row.group.id)) ?? inTrack[0];
-      selected.add(item.group.id);
-      const minutes = Math.min(budget,30);
-      const kind = item.action === 'Retomar teoria' ? 'Aula' : item.action === 'Revisar erros' ? 'Revisão' : 'Questões';
-      tasks.push({...validateTask({title:item.action+' · '+item.group.title,date,minutes,kind}), id:id(), doneDate:null, generated:true, lesson:item.lesson, group:item.group.id});
-      budget -= minutes;
-    }
-  }
-  return tasks;
 }
 
 export function examQuestions(questions, index, filter, shuffle) {

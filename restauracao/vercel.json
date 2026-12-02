@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "ignoreCommand": "test ! -s acervo/matematica.json || test ! -s acervo/fisica.json || test ! -s acervo/quimica.json || test ! -s acervo/bonus.json",
   "headers": [
     {
       "source": "/(.*)",

@@ -19,6 +19,7 @@ export function readStudyExport(value) {
   study.tasks=values(input.tasks,task=>isObject(task) && keyOk(task.id) && (!task.doneDate||dateOk(task.doneDate))).map(task=>({
     ...validateTask(task), id:task.id, doneDate:task.doneDate || null, generated:task.generated===true,
     lesson:keyOk(task.lesson)?task.lesson:undefined, group:keyOk(task.group)?task.group:undefined,
+    questionIds:Array.isArray(task.questionIds)?[...new Set(task.questionIds.filter(id=>text(id,120)&&id.trim()))].slice(0,16):undefined,
   }));
   study.completed=pairs(input.completed,row=>isObject(row)&&dateOk(row.date)&&text(row.title,500));
   study.reviews=pairs(input.reviews,dateOk);

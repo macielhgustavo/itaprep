@@ -1,11 +1,13 @@
+import { buildWeeklyPlan, distributeGoal, readStudyTime, studyTime, timeInput, weekCapacity } from './planner.mjs';
+import { planDialog, schedule } from './planner-view.mjs';
 import { checkedQuestions, normalize } from './model.mjs';
 import { addDays, emptyStudy, monday, reviewsFor, today, validateTask } from './study.mjs';
-import { dashboard, performance as performanceView, revisions, schedule, taskDialog } from './desk.mjs';
+import { dashboard, performance as performanceView, revisions, taskDialog } from './desk.mjs';
 import { esc as mark, empty, icon, pageHeading } from './ui.mjs';
 import { loadPublished, mergedCatalog, mergedQuestions } from './acervo.mjs';
 import { expandedOrigin } from './treino-ampliado.mjs';
-import { catalogIndex, examQuestions, levels, metadata, planWeek, rateCard, recommend, registerAttempt, validatePreferences } from './learning.mjs';
-import { choices, examsView, formatSeconds, preferencesDialog } from './extras.mjs';
+import { catalogIndex, examQuestions, levels, metadata, rateCard, registerAttempt, validatePreferences } from './learning.mjs';
+import { choices, examsView, formatSeconds } from './extras.mjs';
 import { mergeStudyExport, readStudyExport } from './portable.mjs';
 import { mathText } from './math.mjs';
 
@@ -47,7 +49,7 @@ themeButton.addEventListener('click',()=>{
   try { localStorage.setItem('bbf.theme',next); } catch {}
 });
 const allowVideo = file => /\.(mp4|webm)$/i.test(file.name) && ['', 'video/mp4', 'video/webm'].includes(file.type);
-const state = { area:'inicio', query:'', module:null, lesson:null, mediaUrl:null, data:{ groups:[], documents:[] }, questions:[], progress:{}, study:emptyStudy(), week:null, selected:null, reviewFilter:'pendentes', questionGroup:'', questionSubject:'', questionStatus:'', questionOrigin:'', questionLevel:'', questionSubtopic:'', questionReference:'', questionQuery:'', questionPage:0, examPosition:0, examResult:null, calendarMode:'semana' };
+const state = { area:'inicio', query:'', module:null, lesson:null, mediaUrl:null, data:{ groups:[], documents:[] }, questions:[], progress:{}, study:emptyStudy(), selected:null, reviewFilter:'pendentes', questionGroup:'', questionSubject:'', questionStatus:'', questionOrigin:'', questionLevel:'', questionSubtopic:'', questionReference:'', questionQuery:'', questionPage:0, examPosition:0, examResult:null, calendarMode:'semana' };
 const db = new Promise((resolve, reject) => {
   const open = indexedDB.open('bbf-recuperacao', 1);
   open.onupgradeneeded = () => { open.result.createObjectStore('data'); open.result.createObjectStore('videos'); };
@@ -240,13 +242,13 @@ async function showLesson() {
   if (lesson) showQuestions(lesson);
 }
 
-function questionCards(questions, offset=0) {
+function questionCards(questions, offset=0, session=null) {
   const index=catalogIndex(state.data.groups);
   return questions.map((question,i)=>{
     const answer=Object.hasOwn(state.study.answers,question.id)?state.study.answers[question.id]:null;
     const info=metadata(question,index);
     const favorite=state.study.favorites[question.id]===true;
-    return '<form class="question" data-question="'+mark(question.id)+'"><fieldset><legend>Questão '+(i+offset+1)+'</legend>'+
+    return '<form class="question" data-question="'+mark(question.id)+'"'+(session?' data-session="'+mark(session)+'"':'')+'><fieldset><legend>Questão '+(i+offset+1)+'</legend>'+
       '<div class="question-meta"><span>'+mark(info.topic)+' · '+mark(levels[info.level])+'</span>'+
       '<button type="button" class="ghost compact" data-favorite="'+mark(question.id)+'" aria-pressed="'+favorite+'">'+(favorite?'Favoritada':'Favoritar')+'</button>'+
       '<button type="button" class="ghost compact" data-queue-card="'+mark(question.id)+'">Revisar depois</button></div>'+
@@ -278,7 +280,15 @@ const activeRoute = () => {
   const route=location.hash.slice(1).split('/')[0];
   return Object.hasOwn(sections,route)?route:'inicio';
 };
-function applyLessonLocation() {
+function selectScheduleDay(date) {
+  state.selected=date;
+  if (state.area==='cronograma') history.replaceState(null,'','#cronograma/'+date);
+}
+function applyRouteSelection() {
+  if (activeRoute()==='cronograma' && location.hash.startsWith('#cronograma/')) {
+    const date=location.hash.slice('#cronograma/'.length);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) && addDays(date,0)===date) state.selected=date;
+  }
   if (activeRoute()!=='aulas') return;
   const raw=location.hash.slice('#aulas/'.length);
   let key=null;
@@ -288,7 +298,7 @@ function applyLessonLocation() {
   state.lesson=group?key:null;
 }
 function navigate(route) {
-  if (activeRoute()===route) { state.area=route; render().catch(error=>notify(error.message)); }
+  if (location.hash==='#'+route) { state.area=route; render().catch(error=>notify(error.message)); }
   else location.hash=route;
 }
 function closeMenu() {
@@ -311,8 +321,9 @@ menu.addEventListener('click',()=>{
 });
 window.addEventListener('hashchange',safe(async ()=>{
   state.area=activeRoute();
-  applyLessonLocation();
+  applyRouteSelection();
   state.query='';
+  state.questionPage=0;
   closeMenu();
   await render();
   document.querySelector('#main').focus({preventScroll:true});
@@ -411,6 +422,71 @@ function renderQuestionBank() {
     '</div><p class="question-count" tabindex="-1">'+(questions.length?(offset+1)+'–'+Math.min(offset+bankPageSize,questions.length)+' de ':'')+questions.length+' questões</p></section>'+result;
 }
 
+function planTask() {
+  const prefix='#questoes/plano/';
+  if (!location.hash.startsWith(prefix)) return null;
+  return state.study.tasks.find(task=>encodeURIComponent(task.id)===location.hash.slice(prefix.length) && task.questionIds?.length);
+}
+
+function planAnswered(task) {
+  const attempts=new Set(state.study.attempts.filter(row=>row.session===task.id).map(row=>row.question));
+  return task.questionIds.filter(id=>attempts.has(id)).length;
+}
+
+function renderPlannedPractice() {
+  const task=planTask();
+  const back='<a class="button" href="#cronograma'+(task?'/'+encodeURIComponent(task.date):'')+'">Voltar ao cronograma</a>';
+  if (!task) {
+    view.innerHTML=pageHeading('Lista de estudo','Esta atividade não está disponível neste navegador.',back);
+    return;
+  }
+  const bank=new Map(state.questions.map(question=>[question.id,question]));
+  const questions=task.questionIds.map(id=>bank.get(id)).filter(Boolean);
+  const complete='<button class="primary" data-task-done="'+mark(task.id)+'" data-plan-complete'+(task.doneDate||planAnswered(task)<task.questionIds.length?' hidden':'')+'>Concluir bloco</button>';
+  view.innerHTML=pageHeading(task.title,studyTime(task.minutes)+' · '+questions.length+' '+(questions.length===1?'questão':'questões'),'<div class="actions">'+back+complete+'</div>')+
+    '<section class="panel padded" aria-label="Lista de questões do cronograma"><p id="practice-progress" role="status">'+planAnswered(task)+' de '+questions.length+' respondidas nesta lista</p>'+
+    (questions.length?questionCards(questions,0,task.id):'<p>As questões vinculadas não estão no acervo deste navegador.</p>')+'</section>';
+}
+
+function readPlanForm(form) {
+  const length=(name,label,limit)=>{
+    try { return readStudyTime(form.elements[name].value,limit); }
+    catch(error) { throw Error(label+' — '+error.message); }
+  };
+  return validatePreferences({
+    goal:form.elements.goal.value,
+    weekly:length('weeklyHours','Meta semanal',5040),
+    ...Object.fromEntries(Array.from({length:7},(_,i)=>['minutes'+i,form.elements['active'+i].checked?length('hours'+i,'Disponibilidade do dia',720):0])),
+  });
+}
+
+function plannerFeedback(form) {
+  const message=form.querySelector('#plan-capacity');
+  try {
+    const preferences=readPlanForm(form);
+    const {goal,available,already,shortfall}=weekCapacity(state.study.tasks,preferences,form.elements.week.value,today());
+    const balance=already?' · '+studyTime(already)+' em atividades preservadas':'';
+    message.textContent=studyTime(available)+' disponíveis'+balance+
+      (goal && shortfall?' · Faltam '+studyTime(shortfall)+' para atingir a meta.':'');
+    message.classList.toggle('plan-capacity-warning',Boolean(goal && shortfall));
+  } catch(error) {
+    message.textContent=error.message;
+    message.classList.add('plan-capacity-warning');
+  }
+}
+
+dialog.addEventListener('input',event=>{
+  const form=event.target.closest('#plan-form');
+  if (!form) return;
+  if (event.target.name.startsWith('active')) {
+    const i=event.target.name.slice('active'.length);
+    const hours=form.elements['hours'+i];
+    hours.disabled=!event.target.checked;
+    if (event.target.checked && (!hours.value.trim() || hours.value==='0')) hours.value='1';
+  }
+  plannerFeedback(form);
+});
+
 async function render() {
   renderVersion++;
   const oldVideo=view.querySelector('#local-video');
@@ -430,7 +506,7 @@ async function render() {
   if (state.area==='cronograma') { view.innerHTML=schedule(state); return; }
   if (state.area==='revisoes') { view.innerHTML=revisions(state); return; }
   if (state.area==='desempenho') { view.innerHTML=performanceView(state); return; }
-  if (state.area==='questoes') return renderQuestionBank();
+  if (state.area==='questoes') return location.hash.startsWith('#questoes/plano/')?renderPlannedPractice():renderQuestionBank();
   if (state.area==='simulados') {
     view.innerHTML=examsView(state);
     examQuestionAt=performance.now();
@@ -506,22 +582,27 @@ document.addEventListener('click',safe(async event=>{
       return;
     }
     await finishExam(state.study.activeExam?.id);
-  } else if (button.hasAttribute('data-preferences')) {
-    dialog.innerHTML=preferencesDialog(state);
-    dialog.showModal();
   } else if (button.hasAttribute('data-generate-plan')) {
-    if (!state.study.preferences?.minutes.some(Boolean)) {
-      dialog.innerHTML=preferencesDialog(state);
-      dialog.showModal();
-      notify('Defina sua disponibilidade para gerar o plano.');
+    dialog.innerHTML=planDialog(state);
+    plannerFeedback(dialog.querySelector('#plan-form'));
+    dialog.showModal();
+  } else if (button.hasAttribute('data-plan-distribute')) {
+    const form=button.form;
+    const error=form.querySelector('#form-error');
+    const enabled=Array.from({length:7},(_,i)=>form.elements['active'+i].checked);
+    if (!enabled.some(Boolean)) {
+      error.textContent='Marque pelo menos um dia.';
       return;
     }
-    const from=state.selected && state.selected>=today()?state.selected:today();
-    await saveStudy(study=>({...study,tasks:planWeek(study,recommend(state.data.groups,state.questions,study,from),from,()=>crypto.randomUUID())}));
-    state.selected=from;
-    state.week=monday(from);
-    await render();
-    notify('Planejamento dos próximos sete dias atualizado.');
+    try {
+      const goal=readStudyTime(form.elements.weeklyHours.value,5040);
+      if (!goal) throw Error('Informe uma meta semanal maior que zero.');
+      distributeGoal(goal,enabled).forEach((minutes,i)=>{form.elements['hours'+i].value=timeInput(minutes);});
+      error.textContent='';
+      plannerFeedback(form);
+    } catch (exception) {
+      error.textContent=exception.message;
+    }
   } else if (button.dataset.calendarMode) {
     state.calendarMode=button.dataset.calendarMode;
     await render();
@@ -549,18 +630,18 @@ document.addEventListener('click',safe(async event=>{
   } else if (button.hasAttribute('data-close-dialog')) {
     dialog.close();
   } else if (button.dataset.day) {
-    state.selected=button.dataset.day; state.week=monday(state.selected); await render();
+    selectScheduleDay(button.dataset.day);
+    await render();
     view.querySelector('[data-day][aria-pressed="true"]')?.focus();
   } else if (button.dataset.week) {
     const delta=Number(button.dataset.week);
     const selected=state.selected||today();
-    if (!delta) state.selected=today();
+    if (!delta) selectScheduleDay(today());
     else if (state.calendarMode==='mes') {
       const month=new Date(selected.slice(0,7)+'-01T12:00:00Z');
       month.setUTCMonth(month.getUTCMonth()+Math.sign(delta));
-      state.selected=month.toISOString().slice(0,10);
-    } else state.selected=addDays(selected,delta);
-    state.week=monday(state.selected);
+      selectScheduleDay(month.toISOString().slice(0,10));
+    } else selectScheduleDay(addDays(selected,delta));
     await render();
     view.querySelector('[data-week="'+delta+'"]')?.focus();
   } else if (button.dataset.reviewFilter) {
@@ -614,20 +695,40 @@ dialog.addEventListener('submit',safe(async event=>{
   if (button) button.disabled=true;
   try {
     const values=Object.fromEntries(new FormData(form));
-    if (form.id==='preferences-form') {
-      const preferences=validatePreferences(values);
-      await saveStudy(study=>({...study,preferences}));
+    if (form.id==='plan-form') {
+      const preferences=readPlanForm(form);
+      const date=today();
+      const week=form.elements.week.value;
+      if (!preferences.weekly) throw Error('Informe quantas horas quer estudar na semana.');
+      if (!preferences.minutes.some(Boolean)) throw Error('Informe um horário disponível em pelo menos um dia.');
+      if (week<monday(date) || monday(week)!==week) throw Error('Escolha uma semana a partir da atual.');
+      if (!state.questions.length) throw Error('Carregue o acervo de aulas e questões para montar o plano.');
+      let plan;
+      await saveStudy(study=>{
+        plan=buildWeeklyPlan({study:{...study,preferences},progress:state.progress,groups:state.data.groups,
+          questions:state.questions,week,date,id:()=>crypto.randomUUID(),moveOverdue:values.moveOverdue==='on'});
+        if (!plan.blocks.length && !plan.total) throw Error('Não coube uma atividade de pelo menos 5 min. Ajuste os dias ou escolha a próxima semana.');
+        return {...study,preferences,tasks:plan.tasks};
+      });
+      selectScheduleDay(plan.blocks[0]?.date || (date>week?date:week));
+      state.calendarMode='semana';
       dialog.close();
       await render();
-      notify('Preferências salvas.');
+      notify(plan.blocks.length+' novas atividades · '+studyTime(plan.total)+' planejadas'+
+        (plan.carried?' · '+plan.carried+' atrasos reagendados':'')+
+        (plan.total<plan.goal?' · Faltam '+studyTime(plan.goal-plan.total)+' para a meta.':'.'));
+      view.querySelector('[data-day][aria-pressed="true"]')?.focus();
       return;
     }
     const task=validateTask(values);
-    const original=state.study.tasks.find(row=>row.id===form.dataset.edit);
-    const tasks=original?state.study.tasks.map(row=>row.id===original.id?{...row,...task}:row):
-      [...state.study.tasks,{...task,id:crypto.randomUUID(),doneDate:null}];
-    await saveStudy({...state.study,tasks});
-    if (state.area==='cronograma') { state.week=monday(task.date); state.selected=task.date; }
+    await saveStudy(study=>{
+      const edited=form.dataset.edit;
+      if (!edited) return {...study,tasks:[...study.tasks,{...task,id:crypto.randomUUID(),doneDate:null}]};
+      const tasks=study.tasks.map(row=>row.id===edited?{...row,...task,generated:false,
+        ...(row.kind!==task.kind?{questionIds:undefined,lesson:undefined,group:undefined}:{})}:row);
+      return {...study,tasks};
+    });
+    if (state.area==='cronograma') selectScheduleDay(task.date);
     dialog.close();
     await render();
     notify('Atividade salva no cronograma.');
@@ -751,9 +852,18 @@ view.addEventListener('submit',safe(async event=>{
     const chosen=Number(values.get('choice'));
     if (event.submitter) event.submitter.disabled=true;
     try {
-      await saveStudy(study=>registerAttempt(study,question,chosen,today(),crypto.randomUUID(),start==null?null:(performance.now()-start)/1000));
+      await saveStudy(study=>registerAttempt(study,question,chosen,today(),crypto.randomUUID(),start==null?null:(performance.now()-start)/1000,form.dataset.session??null));
       activeQuestions.delete(form);
       form.querySelector('.answer').innerHTML=feedback(question,chosen);
+      const task=planTask();
+      const caption=view.querySelector('#practice-progress');
+      if (task && caption) {
+        const answered=planAnswered(task);
+        const total=view.querySelectorAll('form[data-session]').length;
+        caption.textContent=answered+' de '+total+' respondidas nesta lista';
+        const complete=view.querySelector('[data-plan-complete]');
+        if (complete) complete.hidden=Boolean(task.doneDate)||answered<task.questionIds.length;
+      }
     } finally { if (event.submitter) event.submitter.disabled=false; }
     return;
   }
@@ -780,7 +890,7 @@ async function start() {
   state.progress=(await entry('data','progress'))||{};
   state.study={...emptyStudy(),...await entry('data','study')};
   state.area=activeRoute();
-  applyLessonLocation();
+  applyRouteSelection();
   if (state.study.activeExam?.ends<=Date.now()) await finishExam(state.study.activeExam.id);
   else await render();
 }
