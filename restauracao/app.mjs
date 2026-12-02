@@ -1,7 +1,11 @@
-import { buildCatalog, checkedQuestions, normalize } from './model.mjs';
+import { checkedQuestions, normalize } from './model.mjs';
 import { addDays, emptyStudy, monday, reviewsFor, today, validateTask } from './study.mjs';
 import { dashboard, performance, revisions, schedule, taskDialog } from './desk.mjs';
 import { esc as mark, empty, icon, pageHeading } from './ui.mjs';
+import { loadPublished, mergedCatalog, mergedQuestions } from './acervo.mjs';
+import { expandedOrigin } from './treino-ampliado.mjs';
+
+let published={source:null,data:{groups:[],documents:[]},questions:[]};
 
 const sections = {
   inicio:['Visão geral','home'], cronograma:['Cronograma','calendar'], revisoes:['Revisões','review'],
@@ -19,7 +23,7 @@ nav.innerHTML = [['Estudo','inicio','cronograma','revisoes','desempenho'],['Bibl
 const view = document.querySelector('#view');
 const status = document.querySelector('#status');
 const allowVideo = file => /\.(mp4|webm)$/i.test(file.name) && ['', 'video/mp4', 'video/webm'].includes(file.type);
-const state = { area:'inicio', query:'', module:null, lesson:null, mediaUrl:null, data:{ groups:[], documents:[] }, questions:[], progress:{}, study:emptyStudy(), week:null, selected:null, reviewFilter:'pendentes', questionGroup:'' };
+const state = { area:'inicio', query:'', module:null, lesson:null, mediaUrl:null, data:{ groups:[], documents:[] }, questions:[], progress:{}, study:emptyStudy(), week:null, selected:null, reviewFilter:'pendentes', questionGroup:'', questionSubject:'', questionStatus:'', questionOrigin:'', questionPage:0 };
 const db = new Promise((resolve, reject) => {
   const open = indexedDB.open('bbf-recuperacao', 1);
   open.onupgradeneeded = () => { open.result.createObjectStore('data'); open.result.createObjectStore('videos'); };
@@ -61,13 +65,16 @@ async function importFiles(files) {
     catch { throw Error('JSON inválido em ' + file.name); }
     items.set(file.name, json);
   }
-  const source = items.get('acervo-bbf.json') || (await entry('data','workspace'))?.source || {};
+  const workspace = await entry('data','workspace');
+  const source = items.get('acervo-bbf.json') || workspace?.source || published.source || {};
   const next = { modules:items.get('modulos.json') ?? source.modules,
     lists:items.get('aulas-por-modulo.json') ?? source.lists,
     summaries:items.get('apostilas.json') ?? source.summaries,
     media:items.get('referencias-media.json') ?? source.media };
-  const data = buildCatalog(next.modules, next.lists, next.summaries, next.media);
-  let questions = state.questions;
+  const hasCatalog = items.has('acervo-bbf.json') || ['modulos.json','aulas-por-modulo.json','apostilas.json','referencias-media.json'].some(name=>items.has(name));
+  const localSource=hasCatalog?next:workspace?.source;
+  const data = mergedCatalog(published.data, localSource);
+  let questions = workspace?.questions || [];
   const inputs = [...items.values()].filter(value => Array.isArray(value?.questoes));
   if (inputs.length) {
     const index = new Map(questions.map(q=>[q.id,q]));
@@ -75,13 +82,13 @@ async function importFiles(files) {
     for (const input of inputs) for (const item of checkedQuestions(input,keys)) index.set(item.id,item);
     questions = [...index.values()];
   }
-  await entry('data','workspace',{ source:next, questions });
-  state.questions = questions;
+  await entry('data','workspace',{ source:localSource, questions });
+  state.questions = mergedQuestions(published.questions,questions);
   state.data = data;
   state.module = null;
   state.lesson = null;
   navigate('aulas');
-  notify(data.groups.length + ' módulos, ' + allLessons(data).length + ' aulas e ' + questions.length + ' questões vinculadas.');
+  notify(data.groups.length + ' módulos, ' + allLessons(data).length + ' aulas e ' + state.questions.length + ' questões vinculadas.');
 }
 
 function showImports() {
@@ -162,18 +169,19 @@ async function showLesson() {
   if (lesson) showQuestions(lesson);
 }
 
-function questionCards(questions) {
+function questionCards(questions, offset=0) {
   return questions.map((question,i)=>{
     const answer=Object.hasOwn(state.study.answers,question.id)?state.study.answers[question.id]:null;
-    return '<form class="question" data-question="'+mark(question.id)+'"><fieldset><legend>Questão '+(i+1)+'</legend><p>'+mark(question.enunciado)+'</p>'+
-      question.alternativas.map((option,index)=>'<label class="option"><input name="choice" type="radio" value="'+index+'" '+(answer?.choice===index?'checked ':'')+'required> '+mark(option)+'</label>').join('')+
+    return '<form class="question" data-question="'+mark(question.id)+'"><fieldset><legend>Questão '+(i+offset+1)+'</legend>'+(question.origem?'<p class="muted">'+mark(question.origem)+'</p>':'')+'<p>'+mark(question.enunciado)+'</p>'+
+      question.alternativas.map((option,index)=>'<label class="option"><input name="choice" type="radio" value="'+index+'" '+(answer?.choice===index?'checked ':'')+'required><span class="choice-letter">'+String.fromCharCode(65+index)+'</span><span>'+mark(option)+'</span></label>').join('')+
       '<button type="submit">Corrigir</button><p class="answer" role="status">'+(answer?mark(feedback(question,answer.choice)):'')+'</p></fieldset></form>';
   }).join('');
 }
 
 function feedback(question, chosen) {
-  const text=chosen===question.gabarito?'Acertou.':'Resposta correta: '+question.alternativas[question.gabarito]+'.';
-  return text+(question.explicacao?' '+question.explicacao:'');
+  const letter=String.fromCharCode(65+question.gabarito);
+  const result=chosen===question.gabarito?'Acertou! ':'Resposta incorreta. ';
+  return result+'Gabarito: '+letter+' · '+question.alternativas[question.gabarito]+'.'+(question.explicacao?' '+question.explicacao:'');
 }
 
 function showQuestions(lesson) {
@@ -240,17 +248,47 @@ async function saveLessonProgress(progress, study) {
   state.progress=progress;
   state.study=study;
 }
+const bankPageSize=12;
+const identifiedInBbf=question=>/Identificada no BBF/i.test(question.origem||'');
+const questionFilters={
+  'question-subject':'questionSubject', 'question-module':'questionGroup',
+  'question-status':'questionStatus', 'question-origin':'questionOrigin',
+};
+const fieldOptions=(values,selected)=>values.map(([value,label])=>'<option value="'+mark(value)+'" '+(value===selected?'selected':'')+'>'+mark(label)+'</option>').join('');
+const field=(id,label,values,selected)=>'<label class="file-label" for="'+id+'">'+label+'<select id="'+id+'">'+fieldOptions(values,selected)+'</select></label>';
+
 function renderQuestionBank() {
-  const assigned=new Set(state.questions.map(question=>question.aula));
-  const groups=state.data.groups.filter(group=>group.items.some(item=>assigned.has(item.key)));
-  const selected=groups.find(group=>group.id===state.questionGroup);
-  const allowed=new Set(selected?.items.map(item=>item.key));
-  const questions=selected?state.questions.filter(question=>allowed.has(question.aula)):state.questions;
-  view.innerHTML=pageHeading('Questões','Pratique com as questões do seu acervo e veja a correção na hora.')+
-    (!questions.length?'<section class="panel">'+empty('questions','Seu banco de questões está vazio','Importe um JSON ou cadastre uma questão na página da aula.','<a class="button" href="#importar">Importar questões</a>')+'</section>':
-      '<section class="panel padded"><label class="file-label">Módulo<select id="question-module"><option value="">Todos os módulos</option>'+
-      groups.map(group=>'<option value="'+mark(group.id)+'" '+(group.id===state.questionGroup?'selected':'')+'>'+mark(group.title)+'</option>').join('')+'</select></label>'+
-      '<p>'+questions.length+' '+(questions.length===1?'questão':'questões')+'</p>'+questionCards(questions)+'</section>');
+  const {questionSubject,questionGroup,questionStatus,questionOrigin}=state;
+  const lessonIds=new Set(state.questions.map(question=>question.aula));
+  const groups=state.data.groups.filter(group=>group.items.some(lesson=>lessonIds.has(lesson.key)));
+  const subjects=[...new Set(groups.map(group=>group.section))];
+  const selectable=groups.filter(group=>!questionSubject||group.section===questionSubject);
+  const visible=questionGroup?selectable.filter(group=>group.id===questionGroup):selectable;
+  const keys=new Set(visible.flatMap(group=>group.items.map(item=>item.key)));
+  const questions=state.questions.filter(question=>{
+    if ((questionSubject||questionGroup)&&!keys.has(question.aula)) return false;
+    const answered=Object.hasOwn(state.study.answers,question.id);
+    if (questionStatus==='pending'&&answered||questionStatus==='done'&&!answered) return false;
+    if (questionOrigin==='bbf'&&!identifiedInBbf(question)) return false;
+    if (questionOrigin==='ita'&&!/Adaptada do ITA/i.test(question.origem||'')) return false;
+    if (questionOrigin==='expanded'&&question.origem!==expandedOrigin) return false;
+    if (questionOrigin==='author'&&!/Questão autoral/i.test(question.origem||'')) return false;
+    return true;
+  }).sort((a,b)=>Number(identifiedInBbf(b))-Number(identifiedInBbf(a)));
+  const last=Math.max(0,Math.ceil(questions.length/bankPageSize)-1);
+  state.questionPage=Math.min(state.questionPage,last);
+  const offset=state.questionPage*bankPageSize;
+  const result=questions.length?
+    '<section class="panel padded question-results" aria-label="Questões do filtro">'+questionCards(questions.slice(offset,offset+bankPageSize),offset)+
+    '<div class="question-pagination"><button type="button" data-question-step="-1" '+(state.questionPage===0?'disabled':'')+'>'+icon('left')+' Anterior</button><span>Página '+(state.questionPage+1)+' de '+(last+1)+'</span><button type="button" data-question-step="1" '+(state.questionPage===last?'disabled':'')+'>Próxima '+icon('right')+'</button></div></section>'
+    :'<section class="panel">'+empty('questions','Nenhuma questão neste recorte','Ajuste os filtros para continuar.')+'</section>';
+  view.innerHTML=pageHeading('Questões','Resolva, confira o gabarito e leia a resolução na mesma tela.')+
+    '<section class="panel padded question-filters" aria-label="Filtros do banco"><div class="question-filter-grid">'+
+    field('question-subject','Matéria',[['','Todas'],...subjects.map(subject=>[subject,subject])],questionSubject)+
+    field('question-module','Módulo',[['','Todos'],...selectable.map(group=>[group.id,group.title])],questionGroup)+
+    field('question-status','Andamento',[['','Todas'],['pending','Para responder'],['done','Respondidas']],questionStatus)+
+    field('question-origin','Origem',[['','Todas'],['bbf','Identificadas no BBF'],['ita','Adaptações do ITA'],['author','Autorais'],['expanded','Treino ampliado']],questionOrigin)+
+    '</div><p class="question-count" tabindex="-1">'+(questions.length?(offset+1)+'–'+Math.min(offset+bankPageSize,questions.length)+' de ':'')+questions.length+' questões</p></section>'+result;
 }
 
 async function render() {
@@ -293,7 +331,11 @@ document.addEventListener('click',safe(async event=>{
     if (event.target.closest('#nav a')) closeMenu();
     return;
   }
-  if(button.hasAttribute('data-new-task')||button.dataset.taskEdit) {
+  if (button.dataset.questionStep) {
+    state.questionPage=Math.max(0,state.questionPage+Number(button.dataset.questionStep));
+    renderQuestionBank();
+    view.querySelector('.question-count')?.focus();
+  } else if(button.hasAttribute('data-new-task')||button.dataset.taskEdit) {
     const selected=state.area==='cronograma'?state.selected||view.querySelector('[data-day][aria-pressed="true"]')?.dataset.day:today();
     dialog.innerHTML=taskDialog(state,button.dataset.taskEdit,button.dataset.newTask||selected);
     dialog.showModal();
@@ -383,10 +425,14 @@ dialog.addEventListener('submit',safe(async event=>{
 }));
 
 view.addEventListener('change',safe(async event=>{
-  if (event.target.id==='question-module') {
-    state.questionGroup=event.target.value;
+  const target=event.target.id;
+  const filter=questionFilters[target];
+  if (filter) {
+    state[filter]=event.target.value;
+    if (target==='question-subject') state.questionGroup='';
+    state.questionPage=0;
     renderQuestionBank();
-    view.querySelector('#question-module')?.focus();
+    view.querySelector('#'+target)?.focus();
     return;
   }
   if (event.target.id!=='video-file') return;
@@ -417,9 +463,9 @@ view.addEventListener('submit',safe(async event=>{
       alternativas:values.get('choices').split(/\r?\n/).map(line=>line.trim()).filter(Boolean),gabarito:Number(values.get('answer'))-1,
       explicacao:values.get('explanation'),origem:values.get('source')}]},new Set([lesson.key]));
     const workspace=await entry('data','workspace');
-    const next=[...state.questions,question];
+    const next=[...(workspace?.questions||[]),question];
     await entry('data','workspace',{...workspace,questions:next});
-    state.questions=next;
+    state.questions=mergedQuestions(published.questions,next);
     showQuestions(lesson);
     notify('Questão vinculada à aula.');
   }
@@ -427,11 +473,10 @@ view.addEventListener('submit',safe(async event=>{
 
 async function start() {
   const workspace=await entry('data','workspace');
-  if(workspace?.source) {
-    const { modules, lists, summaries, media }=workspace.source;
-    state.data=buildCatalog(modules,lists,summaries,media);
-    state.questions=workspace.questions||[];
-  }
+  try { published=await loadPublished(); }
+  catch (error) { notify(error.message); }
+  state.data=mergedCatalog(published.data,workspace?.source);
+  state.questions=mergedQuestions(published.questions,workspace?.questions||[]);
   state.progress=(await entry('data','progress'))||{};
   state.study={...emptyStudy(),...await entry('data','study')};
   state.area=activeRoute();

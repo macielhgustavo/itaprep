@@ -217,3 +217,14 @@ dialog header, .dialog-actions { display: flex; align-items: center; justify-con
 .date-kicker::first-letter { text-transform: uppercase; }
 .dialog-actions { flex-wrap: wrap; }
 .remove-action { color: #a1314b; margin-right: auto; }
+
+.question-filter-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.7rem; }
+.question-filter-grid .file-label { margin:0; }
+.question-count { font-size:.86rem; margin-top:.65rem; }
+.question-results { margin-top:1rem; }
+.question-results .question { padding-top:1rem; margin-top:1rem; }
+.question-results .question:first-child { border-top:0; padding-top:0; margin-top:0; }
+.question-pagination { display:flex; justify-content:space-between; align-items:center; gap:.5rem; border-top:1px solid var(--line); margin-top:1rem; padding-top:.8rem; }
+.choice-letter { min-width:1.35rem; color:var(--accent-deep); font-weight:700; }
+.question .answer:not(:empty) { padding:.65rem .8rem; background:#eff7f3; border-radius:.5rem; margin-top:.6rem; }
+@media(max-width:700px) { .question-filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
