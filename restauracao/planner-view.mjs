@@ -121,6 +121,7 @@ function details(state,task,groups) {
   const progress=task.lesson?Number(Boolean(state.progress[task.lesson])):new Set(state.study.attempts.filter(row=>row.session===task.id).map(row=>row.question)).size;
   return '<aside class="activity-detail" aria-labelledby="block-title"><header><div>'+disciplineLabel(subject,subject||task.kind)+'<h2 id="block-title">'+esc(task.title)+'</h2></div><button class="icon-button ghost" data-close-inspector aria-label="Fechar detalhes">'+icon('close')+'</button></header>'+
     '<p class="activity-context">'+esc(task.kind)+' · '+(task.doneDate?'Concluído':'Pendente')+(group?' · '+esc(group.title):'')+'</p>'+
+    (task.reason?'<p class="plan-reason">'+esc(task.reason)+'</p>':'')+
     (lesson?'<p>Conteúdo associado: '+esc(lesson.title)+'</p>':'')+
     (previous?'<p>Módulo anterior: '+esc(previous)+'</p>':'')+
     (task.questionIds?.length?'<p>'+progress+' de '+task.questionIds.length+' questões respondidas neste bloco</p>':'')+
@@ -190,7 +191,7 @@ export function planDialog(state) {
   const catalog=state.data.groups.flatMap(group=>group.items.map(item=>({...item,group}))).filter(item=>item.group.section!=='Bônus');
   return '<form id="plan-form"><header><div><h2 id="task-title">Configurar planejamento</h2><p>Objetivo, disponibilidade e prévia dos blocos.</p></div><button class="icon-button ghost" type="button" data-close-dialog aria-label="Fechar">'+icon('close')+'</button></header>'+
     '<div class="plan-steps" aria-label="Etapas"><span data-stage-label="0" aria-current="step">Objetivo</span><span data-stage-label="1">Disponibilidade</span><span data-stage-label="2">Prévia</span></div>'+
-    '<section data-plan-stage="0"><div class="plan-settings-top"><label class="file-label">Objetivo<select name="goal" aria-label="Objetivo">'+['Fundamentos','ENEM','ITA / IME','ITA','IME','EsPCEx','Outro vestibular','Personalizado'].map(goal=>option(goal,goal,goal===setup.goal)).join('')+
+    '<section data-plan-stage="0"><div class="plan-settings-top"><label class="file-label">Objetivo<select name="goal" aria-label="Objetivo">'+['Fundamentos','ENEM','ITA / IME','ITA','IME','EsPCEx','AFA','EEAR','ESA','Outro vestibular','Personalizado'].map(goal=>option(goal,goal,goal===setup.goal)).join('')+
     '</select></label><label class="file-label">Nome do objetivo<input name="customGoal" maxlength="100" value="'+esc(setup.customGoal)+'" placeholder="Se personalizado"></label><label class="file-label">Data da prova<input type="date" name="examDate" value="'+esc(setup.examDate)+'"></label></div>'+
     '<div class="subject-setup">'+subjects.map((subject,i)=>'<div data-subject="'+discipline(subject)[0]+'"><label class="check-line"><input name="subject'+i+'" type="checkbox" value="'+esc(subject)+'" '+(!setup.subjects?.length||setup.subjects.includes(subject)?'checked':'')+'>'+disciplineLabel(subject)+'</label><label class="file-label">Nível em '+esc(subject)+'<select name="level'+i+'">'+[['1','Fundamentos'],['3','Intermediário'],['5','Avançado']].map(([v,l])=>option(v,l,Number(v)===(setup.subjectLevels?.[subject]??1))).join('')+
     '</select></label><label class="check-line"><input type="checkbox" name="priority'+i+'" '+(setup.priorities?.includes(subject)?'checked':'')+'> Priorizar</label></div>').join('')+'</div>'+

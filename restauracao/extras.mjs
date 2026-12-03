@@ -1,3 +1,5 @@
+import { createEngine } from './intelligence/core/engine.mjs';
+import { dueCard } from './intelligence/memory/fsrs.mjs';
 import { discipline, disciplineLabel } from './design.mjs';
 import { attemptsOf, catalogIndex, levels, metadata, recommend, subjectMetrics } from './learning.mjs';
 import { addDays, dateLabel, monday, today } from './study.mjs';
@@ -91,7 +93,7 @@ export function reviewCards(state) {
     const info=metadata(questions.get(id),index);
     return (1-(mastery.get(info.group)??.5))*5+(card.lapses??0)+info.level*.4;
   };
-  const due=Object.entries(state.study.cards).filter(([id,row])=>questions.has(id)&&row.due<=today())
+  const due=Object.entries(state.study.cards).filter(([id,row])=>questions.has(id)&&dueCard(row,Date.now()))
     .sort((a,b)=>a[1].due.localeCompare(b[1].due)||priority(b)-priority(a));
   if (!due.length) return panel('Caderno de revisão','<p class="muted">Erros de questões entram nesta fila. Você também pode adicionar questões manualmente.</p>');
   const [id,card]=due[0];
@@ -104,7 +106,15 @@ export function reviewCards(state) {
 }
 
 export function analytics(state) {
-  const metrics=subjectMetrics(state.questions,state.data.groups,state.study).sort((a,b)=>a.mastery-b.mastery);
+  const groups=state.data.groups;
+  const questions=state.questions;
+  const index=catalogIndex(groups);
+  const byGroup=new Map(subjectMetrics(questions,groups,state.study).map(row=>[row.group,row]));
+  const {graph,assessment}=createEngine({groups,questions,study:state.study,metadataFor:q=>metadata(q,index),now:Date.now()});
+  const metrics=graph.nodes.filter(node=>node.kind==='assunto'&&assessment.states.has(node.id)).map(node=>{
+    const evidence=assessment.states.get(node.id);
+    return {...byGroup.get(node.group),subject:node.subject,topic:node.name,count:evidence.attempts,mastery:evidence.p,confidence:evidence.confidence};
+  }).sort((a,b)=>a.mastery-b.mastery);
   const records=attemptsOf(state.study);
   const measured=records.filter(row=>row.seconds!=null);
   const average=measured.length ? formatSeconds(Math.round(measured.reduce((total,row)=>total+row.seconds,0)/measured.length)) : '—';
@@ -126,7 +136,7 @@ export function analytics(state) {
     subjects.set(group.section,item);
   }
   return '<div class="metric-strip"><div><span>Taxa de acertos geral</span><b>'+percent(records.filter(row=>row.correct).length,records.length)+'</b></div><div><span>Tempo médio por questão</span><b>'+average+'</b></div><div><span>Semana / meta</span><b>'+total+' min'+(goal?' / '+goal+' min':'')+'</b></div></div>'+
-    panel('Domínio estimado por assunto',metrics.length?'<div class="mastery-list">'+metrics.map(row=>'<details data-subject="'+discipline(row.subject)[0]+'"><summary><span>'+disciplineLabel(row.subject)+'<strong>'+esc(row.topic)+'</strong></span><progress aria-label="Domínio estimado" value="'+row.mastery+'" max="1"></progress><strong>'+percent(row.mastery,1)+'</strong></summary><p>'+row.count+' tentativas · '+percent(row.correct,row.count)+' de acertos · '+(row.averageSeconds==null?'tempo não registrado':formatSeconds(row.averageSeconds)+' de tempo médio')+'</p></details>').join('')+'</div>':'<p class="muted">Resolva questões para estimar o domínio por assunto.</p>')+
+    panel('Domínio estimado por assunto',metrics.length?'<div class="mastery-list">'+metrics.map(row=>'<details data-subject="'+discipline(row.subject)[0]+'"><summary><span>'+disciplineLabel(row.subject)+'<strong>'+esc(row.topic)+'</strong></span><progress aria-label="Domínio estimado" value="'+row.mastery+'" max="1"></progress><strong>'+percent(row.mastery,1)+'</strong></summary><p>'+row.count+' tentativas · '+percent(row.confidence,1)+' de confiança · '+(row.averageSeconds==null?'tempo não registrado':formatSeconds(row.averageSeconds)+' de tempo médio')+'</p></details>').join('')+'</div>':'<p class="muted">Resolva questões para estimar o domínio por assunto.</p>')+
     panel('Progresso por disciplina','<div class="mastery-list">'+[...subjects].map(([name,row])=>'<div class="mastery-progress" data-subject="'+discipline(name)[0]+'">'+disciplineLabel(name)+'<progress aria-label="Aulas concluídas" value="'+row.done+'" max="'+row.total+'"></progress><span>'+row.done+' / '+row.total+'</span></div>').join('')+'</div>')+
     panel('Histórico dos últimos 14 dias',table(['Data','Tentativas','Acerto'],recent))+
     panel('Tempo planejado concluído nesta semana',times.size?table(['Atividade','Minutos'],[...times]):'<p class="muted">Marque uma atividade do cronograma como concluída para contabilizar seu tempo planejado.</p>');

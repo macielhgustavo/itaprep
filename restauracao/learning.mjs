@@ -1,3 +1,6 @@
+import { isFsrsCard } from './intelligence/memory/fsrs.mjs';
+import { appendEvent, event as learningEvent } from './intelligence/persistence/events.mjs';
+import { safeId } from './intelligence/core/config.mjs';
 import { addDays } from './study.mjs';
 
 export const levels = ['', 'Fundamentos', 'Aplicação direta', 'Consolidação', 'Contextualizadas', 'Avançadas', 'Alta complexidade'];
@@ -44,13 +47,16 @@ export function attemptsOf(study) {
   ];
 }
 
-export function registerAttempt(study, question, choice, date, id, seconds = null, session = null) {
+export function registerAttempt(study, question, choice, date, id, seconds = null, session = null, context = null) {
   if (!Number.isInteger(choice) || choice < 0 || choice >= question.alternativas.length) throw Error('Selecione uma alternativa.');
   const correct = choice === question.gabarito;
   const entry = { id, question:question.id, choice, correct, date, seconds: Number.isFinite(seconds) ? Math.min(3600, Math.max(0, Math.round(seconds))) : null, session };
   const cards = { ...study.cards };
-  if (!correct) cards[question.id] = { ease:cards[question.id]?.ease ?? 2.5, interval:1, repetitions:0, due:date, lapses:(cards[question.id]?.lapses ?? 0)+1 };
-  return { ...study, attempts:[...attemptsOf(study), entry], answers:{...study.answers, [question.id]:entry}, cards };
+  const prior=cards[question.id];
+  if (!correct) cards[question.id] = isFsrsCard(prior)?{...prior,due:date,dueAt:context?.at??Date.parse(date+'T00:00:00Z')}:{ease:prior?.ease??2.5, interval:1, repetitions:0, due:date, lapses:(prior?.lapses??0)+1};
+  const updated={...study, attempts:[...attemptsOf(study), entry], answers:{...study.answers, [question.id]:entry}, cards};
+  if (!context || !safeId(id) || !safeId(question.id)) return updated;
+  return appendEvent(updated,learningEvent(id,'question_answered',question.id,context.at,{correct,choice,seconds:entry.seconds,revealed:context.revealed},safeId(session)?session:null));
 }
 
 export function rateCard(card, grade, date) {
@@ -142,7 +148,7 @@ export function validatePreferences(values) {
   const goal = String(values.goal ?? '');
   const weekly = Number(values.weekly ?? 0);
   if (!minutes.every(value=>Number.isInteger(value) && value >= 0 && value <= 720)) throw Error('Use até 12 horas por dia.');
-  if (!['Fundamentos','ENEM','ITA / IME','ITA','IME','EsPCEx','Outro vestibular','Personalizado'].includes(goal)) throw Error('Escolha um objetivo acadêmico.');
+  if (!['Fundamentos','ENEM','ITA / IME','ITA','IME','EsPCEx','AFA','EEAR','ESA','Outro vestibular','Personalizado'].includes(goal)) throw Error('Escolha um objetivo acadêmico.');
   if (!Number.isInteger(weekly) || weekly < 0 || weekly > 5040) throw Error('Informe uma meta de até 84 horas por semana.');
   return { minutes, goal, weekly };
 }

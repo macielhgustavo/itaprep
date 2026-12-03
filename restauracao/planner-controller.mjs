@@ -1,3 +1,4 @@
+import { appendEvent, event as learningEvent } from './intelligence/persistence/events.mjs';
 import { agendaHistory, checkPlacement, findOpening, fromClock, isTimed, liveMinute, plannerOptions, restoreAgenda, schedulePlan } from './calendar.mjs';
 import { distributeGoal, readStudyTime, studyTime, timeInput, weekRange } from './planner.mjs';
 import { planDialog, planPreview } from './planner-view.mjs';
@@ -13,9 +14,10 @@ export function attachPlanner({state,view,dialog,render,notify,saveStudy,selectS
   let drag=null;
   const id=()=>crypto.randomUUID();
   const selection=state.calendarSelection=new Set();
-  const save=(change,prefs)=>saveStudy(study=>{
+  const save=(change,prefs,type,week)=>saveStudy(study=>{
     const tasks=change(study.tasks,study.preferences);
-    return {...study,tasks,preferences:prefs??study.preferences,agendaHistory:agendaHistory(study)};
+    const next={...study,tasks,preferences:prefs??study.preferences,agendaHistory:agendaHistory(study)};
+    return type?appendEvent(next,learningEvent(id(),type,week,Date.now())):next;
   });
   const safe=fn=>async event=>{
     try { await fn(event); }
@@ -158,12 +160,12 @@ export function attachPlanner({state,view,dialog,render,notify,saveStudy,selectS
     if(event.target.id!=='plan-form') return;
     event.preventDefault();
     if(!proposal) return;
-    const {plan,preferences,week,baseline}=proposal;
+    const {plan,preferences,week,baseline,reorganize}=proposal;
     try {
       await save(tasks=>{
         if(JSON.stringify(tasks)!==baseline) throw Error('O cronograma mudou. Abra uma nova prévia antes de aplicar.');
         return plan.tasks;
-      },preferences);
+      },preferences,reorganize?'plan_adjusted':'plan_generated',week);
       dialog.close();
       proposal=null;
       selection.clear();

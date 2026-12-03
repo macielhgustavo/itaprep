@@ -21,3 +21,7 @@ Aplicação de estudos independente com aulas, apostilas, questões nativas, cro
 Veja [a arquitetura](ARCHITECTURE.md) e [o plano de integração](INTEGRATION_PLAN.md).
 
 Consulte o [design system](DESIGN.md) para detalhes de interface e planejamento.
+
+## Intelligence Engine
+
+Veja [arquitetura, algoritmos e validação](intelligence/README.md).

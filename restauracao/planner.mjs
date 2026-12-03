@@ -1,3 +1,4 @@
+import { rankModules } from './intelligence/planning/bridge.mjs';
 import { catalogIndex, metadata, recommend } from './learning.mjs';
 import { addDays, monday } from './study.mjs';
 
@@ -95,7 +96,7 @@ export function buildWeeklyPlan({study, progress, groups, questions, week, date,
   const carried=new Set();
   let carriedMinutes=0;
   if (moveOverdue) {
-    const waiting=tasks.filter(task=>task.date<date && task.date<dates[0] && !task.doneDate).sort((a,b)=>a.date.localeCompare(b.date));
+    const waiting=tasks.filter(task=>task.date<date && task.date<dates[0] && !task.doneDate && !task.fixed && task.kind!=='Compromisso').sort((a,b)=>a.date.localeCompare(b.date));
     for (const task of waiting) {
       const slot=budget.findIndex(minutes=>minutes>=task.minutes);
       if (slot<0) continue;
@@ -115,7 +116,8 @@ export function buildWeeklyPlan({study, progress, groups, questions, week, date,
     questionByGroup.get(group.id).push(question);
   }
   const ranked=new Map();
-  for (const item of recommend(groups,questions,study,date)) {
+  const rankedByEngine=preferences.startTimes?rankModules({groups,questions,study,date,metadataFor:question=>metadata(question,index)}):[];
+  for (const item of [...rankedByEngine,...recommend(groups,questions,study,date)]) {
     if (!ranked.has(item.group.id)) ranked.set(item.group.id,item);
   }
   const subjects=[...new Set(groups.filter(group=>questionByGroup.has(group.id)).map(group=>group.section))];
@@ -141,6 +143,7 @@ export function buildWeeklyPlan({study, progress, groups, questions, week, date,
     const level=Math.min(6,(preferences.subjectLevels?.[group.section]??item.level)+(examPrep?1:0));
     const order=[...(questionByGroup.get(group.id)??[])].filter(question=>!usedQuestions.has(question.id)).sort((a,b)=>
       Number(b.aula===lesson?.key)-Number(a.aula===lesson?.key) ||
+      Number(b.id===item.question)-Number(a.id===item.question) ||
       Number(Boolean(study.answers[a.id]))-Number(Boolean(study.answers[b.id])) ||
       Math.abs(metadata(a,index).level-level)-Math.abs(metadata(b,index).level-level));
     const count=Math.max(1,Math.min(16,Math.floor(minutes/(level>=4?6:4))));
@@ -149,7 +152,7 @@ export function buildWeeklyPlan({study, progress, groups, questions, week, date,
     const questionIds=chosen.map(question=>question.id);
     for (const key of questionIds) usedQuestions.add(key);
     const exact=lesson && chosen.every(question=>question.aula===lesson.key);
-    add(day,'Questões',minutes,exact?lesson.title:group.title,{group:group.id,questionIds});
+    add(day,'Questões',minutes,exact?lesson.title:group.title,{group:group.id,questionIds,reason:item.reason});
     return true;
   };
   for (const [i,day] of dates.entries()) {
@@ -159,7 +162,7 @@ export function buildWeeklyPlan({study, progress, groups, questions, week, date,
       const length=Math.min(minutes,25,Math.max(5,due.length*4));
       const questionIds=due.splice(0,Math.max(1,Math.floor(length/4)));
       for(const key of questionIds) usedQuestions.add(key);
-      add(day,'Revisão',length,'Questões do caderno de erros',{questionIds});
+      add(day,'Revisão',length,'Questões do caderno de erros',{questionIds,reason:'Estas questões estão na fila de revisão e cabem no tempo disponível.'});
       minutes-=length;
     }
     let emptyTracks=0;
@@ -176,7 +179,7 @@ export function buildWeeklyPlan({study, progress, groups, questions, week, date,
         if (lesson && lessonMinutes(lesson)<=minutes && (!examPrep||lessonStage(lesson)<3)) {
           const time=lessonMinutes(lesson);
           usedLessons.add(lesson.key);
-          add(day,'Aula',time,lesson.title,{group:group.id,lesson:lesson.key});
+          add(day,'Aula',time,lesson.title,{group:group.id,lesson:lesson.key,reason:item.reason});
           minutes-=time;
           placed=true;
         }

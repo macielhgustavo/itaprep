@@ -9,23 +9,26 @@ import { dashboard, performance as performanceView, revisions, taskDialog } from
 import { esc as mark, empty, icon, pageHeading } from './ui.mjs';
 import { loadPublished, mergedCatalog, mergedQuestions } from './acervo.mjs';
 import { expandedOrigin } from './treino-ampliado.mjs';
-import { catalogIndex, examQuestions, levels, metadata, rateCard, registerAttempt } from './learning.mjs';
+import { catalogIndex, examQuestions, levels, metadata, registerAttempt } from './learning.mjs';
 import { choices, examsView, formatSeconds } from './extras.mjs';
 import { mergeStudyExport, readStudyExport } from './portable.mjs';
 import { mathText } from './math.mjs';
+import { attachIntelligence } from './intelligence/view.mjs';
+import { appendEvent, event as learningEvent } from './intelligence/persistence/events.mjs';
+import { dueCard, isFsrsCard, reviewCard } from './intelligence/memory/fsrs.mjs';
 
 let published={source:null,data:{groups:[],documents:[]},questions:[]};
 
 const sections = {
   estudo:['Sessão de estudo','play'], inicio:['Visão geral','home'], cronograma:['Cronograma','calendar'], revisoes:['Revisões','review'],
-  aulas:['Aulas','play'], questoes:['Questões','questions'], apostilas:['Apostilas','book'],
+  inteligencia:['Inteligência','bulb'], aulas:['Aulas','play'], questoes:['Questões','questions'], apostilas:['Apostilas','book'],
   desempenho:['Desempenho','chart'], simulados:['Simulados','clock'], importar:['Meu acervo','upload'],
 };
 const nav = document.querySelector('#nav');
 const dialog = document.querySelector('#task-dialog');
 const menu = document.querySelector('#menu');
 for (const placeholder of document.querySelectorAll('[data-symbol]')) placeholder.innerHTML = icon(placeholder.dataset.symbol);
-nav.innerHTML = [['Estudo','inicio','cronograma','revisoes','simulados','desempenho'],['Biblioteca','aulas','questoes','apostilas','importar']]
+nav.innerHTML = [['Estudo','inicio','inteligencia','cronograma','revisoes','simulados','desempenho'],['Biblioteca','aulas','questoes','apostilas','importar']]
   .map(([name,...items])=>`<div class="nav-group"><span>${name}</span>${items.map(route=>`<a href="#${route}">${icon(sections[route][1])}<span>${sections[route][0]}</span></a>`).join('')}</div>`).join('');
 
 
@@ -218,7 +221,9 @@ async function showLesson() {
   const local = lesson ? await entry('videos',lesson.key) : null;
   if (visit !== renderVersion) return;
   if (lesson) {
-    saveStudy(study=>({...study,playback:{...study.playback,[lesson.key]:{updated:Date.now(),seconds:study.playback[lesson.key]?.seconds ?? 0}}})).catch(error=>notify(error.message));
+    const at=Date.now();
+    saveStudy(study=>appendEvent({...study,playback:{...study.playback,[lesson.key]:{updated:at,seconds:study.playback[lesson.key]?.seconds ?? 0}}},
+      learningEvent('lesson:'+today()+':'+lesson.key,'lesson_started',lesson.key,at))).catch(error=>notify(error.message));
   }
   const related=state.data.documents.flatMap(row=>row.items).filter(item=>normalize(item.title).includes(normalize(group.title))).slice(0,5);
   const display = !lesson ? '' : local || lesson.hosted
@@ -366,8 +371,12 @@ async function saveLessonProgress(progress, study) {
   await new Promise((resolve,reject)=>{
     const tx=database.transaction('data','readwrite');
     const store=tx.objectStore('data');
-    store.put(progress,'progress');
-    store.put(study,'study');
+    const read=store.get('study');
+    read.onsuccess=()=>{
+      if(typeof study==='function') study=study({...emptyStudy(),...read.result});
+      store.put(progress,'progress');
+      store.put(study,'study');
+    };
     tx.oncomplete=resolve;
     tx.onabort=tx.onerror=()=>reject(tx.error);
   });
@@ -465,6 +474,7 @@ try {
   if(typeof preferences.subject==='string') state.calendarSubject=preferences.subject;
   if(typeof preferences.kind==='string') state.calendarKind=preferences.kind;
 } catch {}
+const intelligence=attachIntelligence({state,view,notify,saveStudy});
 const planner=attachPlanner({state,view,dialog,render,notify,saveStudy,selectScheduleDay});
 const focusSet=focusDate=>state.study.tasks.filter(row=>row.date===focusDate&&row.kind!=='Compromisso').sort(byTime);
 const activeFocusTask=()=>focusSet(state.study.focus?.date).find(row=>row.id===state.study.focus?.task);
@@ -512,7 +522,8 @@ async function advanceFocus() {
   await saveStudy(study=>{
     const tasks=study.tasks.map(row=>row.id===task.id?{...row,doneDate:today(),actualMinutes:isStudy(row)?focusElapsed(focus,row):undefined}:row);
     const next=tasks.filter(row=>row.date===focus.date&&row.kind!=='Compromisso'&&!row.doneDate).sort(byTime)[0];
-    return {...study,tasks,focus:next?{date:focus.date,task:next.id,elapsed:0,started:Date.now()}:{date:focus.date}};
+    const updated={...study,tasks,focus:next?{date:focus.date,task:next.id,elapsed:0,started:Date.now()}:{date:focus.date}};
+    return next?updated:appendEvent(updated,learningEvent(crypto.randomUUID(),'study_session_completed',focus.date,Date.now()));
   });
   navigate('estudo');
 }
@@ -592,6 +603,7 @@ async function render() {
   }
   document.querySelector('#breadcrumb').textContent=sections[state.area][0];
   view.setAttribute('aria-busy','false');
+  if (state.area==='inteligencia') return intelligence.show();
   if (state.area==='importar') return showImports();
   if (state.area==='inicio') { view.innerHTML=dashboard(state); return; }
   if (state.area==='cronograma') {
@@ -664,12 +676,20 @@ document.addEventListener('click',safe(async event=>{
     button.textContent=next.favorites[id]?'Favoritada':'Favoritar';
   } else if (button.dataset.queueCard) {
     const id=button.dataset.queueCard;
-    await saveStudy(study=>({...study,cards:{...study.cards,[id]:{...(study.cards[id] ?? {ease:2.5,interval:1,repetitions:0,lapses:0}),due:today()}}}));
+    await saveStudy(study=>{
+      const card=study.cards[id];
+      return {...study,cards:{...study.cards,[id]:{...(card??{ease:2.5,interval:1,repetitions:0,lapses:0}),due:today(),dueAt:isFsrsCard(card)?Date.now():undefined}}};
+    });
     notify('Questão adicionada à fila de revisão.');
   } else if (button.dataset.card) {
     button.disabled=true;
     const id=button.dataset.card;
-    await saveStudy(study=>({...study,cards:{...study.cards,[id]:rateCard(study.cards[id],button.dataset.grade,today())}}));
+    const at=Date.now();
+    await saveStudy(study=>{
+      if(!study.cards[id]||!dueCard(study.cards[id],at)) return study;
+      const next=reviewCard(study.cards[id],button.dataset.grade,at,study.retention);
+      return appendEvent({...study,cards:{...study.cards,[id]:next}},learningEvent(crypto.randomUUID(),'review_completed',id,at,{grade:button.dataset.grade}));
+    });
     await render();
     notify('Revisão registrada.');
   } else if (button.dataset.practiceGroup) {
@@ -790,10 +810,13 @@ document.addEventListener('click',safe(async event=>{
     const lesson=currentLesson();
     if (!lesson) return;
     const next={...state.progress,[lesson.key]:!state.progress[lesson.key]};
-    const completed={...state.study.completed};
-    if (next[lesson.key]) completed[lesson.key]={date:today(),title:lesson.title};
-    else delete completed[lesson.key];
-    await saveLessonProgress(next,{...state.study,completed});
+    await saveLessonProgress(next,study=>{
+      const completed={...study.completed};
+      if (next[lesson.key]) completed[lesson.key]={date:today(),title:lesson.title};
+      else delete completed[lesson.key];
+      const updated={...study,completed};
+      return next[lesson.key]?appendEvent(updated,learningEvent(crypto.randomUUID(),'lesson_completed',lesson.key,Date.now())):updated;
+    });
     button.setAttribute('aria-pressed',String(next[lesson.key]));
     button.textContent=next[lesson.key]?'Concluída':'Marcar como concluída';
   }
@@ -889,7 +912,7 @@ async function finishExam(id) {
       const question=byId.get(questionId);
       const choice=exam.picks[questionId];
       if (!question || !Number.isInteger(choice)) continue;
-      next=registerAttempt(next,question,choice,date,id+':'+questionId,exam.timings[questionId],id);
+      next=registerAttempt(next,question,choice,date,id+':'+questionId,exam.timings[questionId],id,{at:Date.now()});
     }
     return {...next,activeExam:null,exams:[...next.exams,{...exam,date,seconds:Math.min(exam.duration,Math.max(0,Math.round((Date.now()-exam.started)/1000)))}]};
   });
@@ -954,7 +977,8 @@ view.addEventListener('submit',safe(async event=>{
     const chosen=Number(values.get('choice'));
     if (event.submitter) event.submitter.disabled=true;
     try {
-      await saveStudy(study=>registerAttempt(study,question,chosen,today(),crypto.randomUUID(),start==null?null:(performance.now()-start)/1000,form.dataset.session??null));
+      const revealed=Boolean(form.querySelector('.answer details[open]'));
+      await saveStudy(study=>registerAttempt(study,question,chosen,today(),crypto.randomUUID(),start==null?null:(performance.now()-start)/1000,form.dataset.session??null,{at:Date.now(),revealed}));
       activeQuestions.delete(form);
       form.querySelector('.answer').innerHTML=feedback(question,chosen);
       const task=planTask();
@@ -997,3 +1021,5 @@ async function start() {
   else await render();
 }
 start().catch(error=>{ notify('Falha ao abrir o armazenamento local. '+error.message); showImports(); });
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
