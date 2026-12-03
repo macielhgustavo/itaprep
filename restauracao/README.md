@@ -25,3 +25,15 @@ Consulte o [design system](DESIGN.md) para detalhes de interface e planejamento.
 ## Intelligence Engine
 
 Veja [arquitetura, algoritmos e validação](intelligence/README.md).
+
+## Estudo guiado 1.1
+
+Abra **Estudo guiado** a partir da Visão geral. Escolha 15, 25, 40 ou 60 minutos e deixe o BBF usar o cronograma e o progresso, ou selecione uma trilha. O roteiro abre teoria e questões na mesma tela, registra a correção e preserva o ponto de retomada no IndexedDB. O backup JSON inclui a sessão. Seguir um resumo curto registra a etapa de estudo, enquanto a conclusão de uma aula do cronograma exige a ação explícita da pessoa.
+
+As três trilhas iniciais têm nove habilidades definidas editorialmente e 24 questões com vínculo verificado, incluindo oito autorais. Após uma questão de prática, quando existe um item inédito disponível da mesma habilidade, o BBF reserva um só por habilidade para revisão. O primeiro erro antecipa a revisão para o dia seguinte. O primeiro acerto sem erro deixa a revisão em três dias. Esses prazos inicializam a fila. O cartão usa FSRS a partir da primeira revisão avaliada. O acesso aos vídeos do Drive segue a permissão existente.
+
+O ensaio automático de sete dias verifica a disponibilidade reduzida de um dia, a preservação de um compromisso e de uma aula concluída, e a ausência de sobreposição dos novos blocos. O piloto de uso com estudantes deve anotar por sessão quantas etapas foram concluídas, se houve retomada, se uma recomendação repetiu conteúdo e qual lacuna ficou sem tratamento. Os testes usam dados sintéticos.
+
+### Empacotar uma revisão para publicação
+
+Com os quatro arquivos autorizados em `restauracao/acervo/`, execute `node --test` e `node restauracao/scripts/package-release.mjs /caminho/para/uma-pasta-nova`. O script lista arquivos de execução definidos pelo service worker, valida os fragmentos e produz o pacote para a API Vercel com um manifesto SHA-1 e SHA-256. A saída contém o acervo e fica fora do Git. Gere primeiro um preview e compare os checksums antes de promover em produção. Preserve o alias anterior como referência de rollback. O comando de proteção da Vercel continua cancelando builds Git sem acervo.

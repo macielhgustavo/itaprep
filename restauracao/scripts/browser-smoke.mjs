@@ -148,7 +148,7 @@ try {
   await page.locator('#palette .palette-results a').first().waitFor();
   await page.keyboard.press('Escape');
   await go('Questões');
-  assert.match(await page.locator('.question-count').textContent(),/1266/);
+  assert.match(await page.locator('.question-count').textContent(),/1274/);
   await page.getByLabel('Dificuldade').selectOption('6');
   assert.ok(await page.locator('form[data-question]').count()>0);
   const first=page.locator('form[data-question]').first();
@@ -273,6 +273,43 @@ try {
   await context.setOffline(false);
   assert.deepEqual(errors,[]);
 
+  const guide=await browser.newContext({viewport:{width:1440,height:900},colorScheme:'light'});
+  const student=await guide.newPage();
+  student.setDefaultTimeout(8000);
+  const guideErrors=[];
+  student.on('pageerror',error=>guideErrors.push(error.message));
+  await student.route('https://drive.google.com/**',route=>route.abort());
+  await student.goto(url);
+  await student.getByRole('link',{name:'Começar meu estudo',exact:true}).click();
+  await student.getByRole('heading',{name:'Estudo guiado',level:1}).waitFor();
+  await student.getByLabel('15 min',{exact:true}).check();
+  await student.getByLabel('Trilha',{exact:true}).selectOption('funcoes');
+  if(screenshots) await student.screenshot({path:resolve(screenshots,'guiado-configuracao.png'),animations:'disabled'});
+  await student.getByRole('button',{name:'Começar meu estudo',exact:true}).click();
+  await student.getByRole('heading',{name:'Exemplo resolvido',exact:true}).waitFor();
+  if(screenshots) await student.screenshot({path:resolve(screenshots,'guiado-teoria.png'),animations:'disabled'});
+  await student.getByText('Abrir aula vinculada',{exact:true}).click();
+  await student.locator('iframe.video').waitFor();
+  await student.getByRole('button',{name:'Concluir teoria e avançar'}).click();
+  await student.getByRole('heading',{name:'Resolva a questão'}).waitFor();
+  await student.locator('#guide-answer').getByRole('radio').first().check();
+  await student.getByRole('button',{name:'Corrigir resposta'}).click();
+  await student.getByText(/Uma questão inédita desta habilidade/).waitFor();
+  if(screenshots) await student.screenshot({path:resolve(screenshots,'guiado-resolucao.png'),animations:'disabled'});
+  await student.getByRole('button',{name:'Pausar',exact:true}).click();
+  await student.getByRole('heading',{name:'Sessão pausada',exact:true}).waitFor();
+  await student.reload();
+  await student.getByRole('button',{name:'Retomar estudo',exact:true}).click();
+  await student.getByText(/Incorreta · Gabarito/).waitFor();
+  await student.getByRole('button',{name:'Próxima etapa'}).click();
+  while (await student.getByRole('button',{name:'Pular etapa',exact:true}).isVisible()) {
+    await student.getByRole('button',{name:'Pular etapa',exact:true}).click();
+    await student.getByRole('heading',{name:/Resolva a questão|O que você fez/}).waitFor();
+  }
+  await student.getByRole('heading',{name:'O que você fez'}).waitFor();
+  await student.getByText(/Questões inéditas para revisão em/).waitFor();
+  assert.deepEqual(guideErrors,[]);
+
   const mobile=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,colorScheme:'dark'});
   const device=await mobile.newPage();
   await device.goto(url+'#questoes');
@@ -295,6 +332,11 @@ try {
   await device.getByRole('button',{name:'Mapa',exact:true}).click();
   assert.ok(await device.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   if(screenshots) await device.screenshot({path:resolve(screenshots,'mobile-inteligencia.png'),animations:'disabled'});
+  await device.goto(url+'#guiado');
+  await device.getByRole('heading',{name:'Estudo guiado',level:1}).waitFor();
+  assert.ok(await device.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  if(screenshots) await device.screenshot({path:resolve(screenshots,'guiado-mobile.png'),animations:'disabled'});
+  console.log('Chromium: estudo guiado, vídeo vinculado, questão inédita na revisão, pausa e retomada, mobile.');
   console.log('Chromium: mapa, diagnóstico, prática com dicas e retomada, FSRS, cenários, modo offline e mapa mobile.');
   console.log('Chromium: nove rotas, cronograma, questão, revisão, simulado, aula, exportação/importação, player e tela mobile.');
 } finally {

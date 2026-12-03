@@ -128,7 +128,8 @@ test('full catalog keeps all baseline IDs and has unique prompts and choices',as
     const {data,questions}=await loadPublished();
     assert.equal(data.groups.flatMap(group=>group.items).length,372);
     assert.equal(data.documents.flatMap(group=>group.items).length,400);
-    assert.equal(questions.length,1266);
+    assert.equal(questions.filter(item=>!item.id.startsWith('bbf-guia-')).length,1266);
+    assert.equal(questions.length,1274);
     const preferences={goal:'ITA / IME',weekly:1200,minutes:[180,300,240,240,240,0,0]};
     const plan=buildWeeklyPlan({study:{...emptyStudy(),preferences},progress:{},groups:data.groups,questions,week:'2026-12-07',date:day,id:()=>crypto.randomUUID()});
     assert.equal(plan.total,1200);

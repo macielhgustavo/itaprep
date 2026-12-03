@@ -8,7 +8,7 @@ export function chooseDiagnostic({graph,questions,assessment,metadataFor,session
   const families=new Set(answers.map(answer=>answer.family));
   const last=answers.at(-1);
   const focusSkill=graph.byId.get(last?.skill);
-  const topic=graph.byId.get(graph.byId.get(focusSkill?.parent)?.parent);
+  const topic=topicFor(graph,focusSkill);
   const priors=new Set(topic?.recommended??[]);
   let best=null;
   for(const question of questions) {
@@ -17,7 +17,7 @@ export function chooseDiagnostic({graph,questions,assessment,metadataFor,session
     const evidence=assessment.states.get(skill);
     if(evidence?.confidence>=model.calibrationGate&&evidence.independent>=model.independentMinimum) continue;
     const measured=metadataFor(question);
-    const parent=graph.byId.get(graph.byId.get(node.parent)?.parent);
+    const parent=topicFor(graph,node);
     const success=probability((evidence?.p??.5)+(3-(measured.level??3))*.095);
     const uncertainty=1-(evidence?.confidence??0);
     // Bernoulli variance near the current difficulty estimate acts as an information surrogate.
@@ -31,6 +31,11 @@ export function chooseDiagnostic({graph,questions,assessment,metadataFor,session
   }
   return best?{...best,reason:best.prerequisite?'Sondar um pré-requisito relacionado ao último erro.':'Reduzir incerteza com um item de dificuldade informativa.'}:
     {question:null,reason:'Os itens distintos disponíveis foram esgotados ou já há evidência suficiente nesse recorte.'};
+}
+
+function topicFor(graph,node) {
+  while(node&&node.kind!=='assunto') node=graph.byId.get(node.parent);
+  return node;
 }
 
 export function diagnosticSummary(answers) {

@@ -37,11 +37,13 @@ export function dashboard(state) {
   const groups=new Map(state.data.groups.map(group=>[group.id,group]));
   const recent=state.data.groups.flatMap(group=>group.items).filter(item=>state.study.playback[item.key]&&!state.progress[item.key]).sort((a,b)=>state.study.playback[b.key].updated-state.study.playback[a.key].updated)[0];
   const subject=groups.get(next?.group)?.section;
+  const resume=state.study.guidedSession?.steps?.length&&!state.study.guidedSession.ended;
+  const guided='<a class="button primary" href="#guiado">'+(resume?'Retomar meu estudo':'Começar meu estudo')+'</a>';
   return '<div class="page-head home-head"><div><p class="date-kicker">'+esc(dateLabel(date,{weekday:'long',day:'numeric',month:'long'}))+'</p><h1>Visão geral</h1></div>'+
      '<a class="button" href="#cronograma">Abrir cronograma</a></div>'+
     '<div class="day-board"><section class="next-study"><p>Próxima atividade</p><h2>'+esc(next?.title??(recent?'Continue de onde parou':'Seu dia está livre'))+'</h2>'+
-    (next?'<div class="next-meta">'+(subject?disciplineLabel(subject):'')+'<span>'+esc(next.kind)+' · '+duration(next.minutes)+(Number.isInteger(next.start)?' · '+clock(next.start):'')+'</span></div><button class="primary" data-focus-start="'+date+'">Começar meu dia</button>':
-    recent?'<button class="primary" data-open-lesson="'+esc(recent.key)+'">'+esc(recent.title)+'</button>':'<p>Gere seu planejamento para ver o que estudar hoje.</p><a class="button primary" href="#cronograma">Organizar meus estudos</a>')+
+    (next?'<div class="next-meta">'+(subject?disciplineLabel(subject):'')+'<span>'+esc(next.kind)+' · '+duration(next.minutes)+(Number.isInteger(next.start)?' · '+clock(next.start):'')+'</span></div><div class="actions">'+guided+'<button data-focus-start="'+date+'">Abrir sessão do cronograma</button></div>':
+    recent?'<div class="actions">'+guided+'<button data-open-lesson="'+esc(recent.key)+'">'+esc(recent.title)+'</button></div>':'<p>Escolha um tempo para começar a estudar.</p>'+guided)+
     '</section><section class="day-status"><div><span>Blocos concluídos hoje</span><strong>'+done+' <small>/ '+tasks.length+'</small></strong><progress value="'+done+'" max="'+Math.max(1,tasks.length)+'" aria-label="Progresso do dia"></progress></div><div><span>Revisões pendentes</span><strong>'+ (due.length+cards)+'</strong>'+nextLink('revisoes','Revisar conteúdos')+'</div></section></div>'+
     '<div class="day-columns"><section class="panel">'+sectionHeader('Agenda de hoje','',nextLink('cronograma','Ver semana'))+(tasks.length?list(tasks,taskRow):empty('calendar','Nenhuma atividade','O plano aparecerá aqui quando você agendar os estudos.'))+'</section>'+
     '<section class="panel">'+sectionHeader('Atividade na semana',dateShort(summary.week)+' – '+dateShort(summary.end),nextLink('desempenho','Desempenho'))+weekChart(summary,date)+'</section></div>'+

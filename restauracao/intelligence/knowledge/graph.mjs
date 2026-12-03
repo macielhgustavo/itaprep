@@ -1,3 +1,4 @@
+import { curatedBindings, curatedSkills } from '../guided/trails.mjs';
 import { safeId, version } from '../core/config.mjs';
 
 const domains={
@@ -115,6 +116,16 @@ export function buildGraph(groups,questions,metadataFor) {
       reasons.set('m:quadratica|m:coef','Identificar o coeficiente linear é necessário para aplicar a relação xᵥ = −b/(2a) na trilha adotada.');
       skill.related.push(coefficients.id);
     }
+  }
+  for(const item of curatedSkills) {
+    const parent=byId.get(byLesson.get(item.lesson));
+    if(!parent) continue;
+    const confirmed=questions.filter(question=>curatedBindings.get(question.id)===item.id&&question.aula===item.lesson);
+    put(item.id,item.name,item.subject,'microcompetência',parent.id,{description:item.concept,group:parent.group,
+      lessons:[item.lesson],questions:confirmed.map(question=>question.id),levels:[...new Set(confirmed.map(question=>metadataFor(question).level))],
+      estimatedMinutes:8,related:[parent.id],origin:'curadoria BBF · trilhas 1.1',version:'1.1'});
+    parent.related.push(item.id);
+    for(const question of confirmed) byQuestion.set(question.id,item.id);
   }
   const nodes=[...byId.values()];
   const order=validateGraph(nodes);

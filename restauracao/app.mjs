@@ -1,3 +1,4 @@
+import { attachGuided } from './intelligence/guided/view.mjs';
 import { studyTime } from './planner.mjs';
 import { schedule } from './planner-view.mjs';
 import { attachPlanner } from './planner-controller.mjs';
@@ -20,7 +21,7 @@ import { dueCard, isFsrsCard, reviewCard } from './intelligence/memory/fsrs.mjs'
 let published={source:null,data:{groups:[],documents:[]},questions:[]};
 
 const sections = {
-  estudo:['Sessão de estudo','play'], inicio:['Visão geral','home'], cronograma:['Cronograma','calendar'], revisoes:['Revisões','review'],
+  guiado:['Estudo guiado','play'], estudo:['Sessão de estudo','play'], inicio:['Visão geral','home'], cronograma:['Cronograma','calendar'], revisoes:['Revisões','review'],
   inteligencia:['Inteligência','bulb'], aulas:['Aulas','play'], questoes:['Questões','questions'], apostilas:['Apostilas','book'],
   desempenho:['Desempenho','chart'], simulados:['Simulados','clock'], importar:['Meu acervo','upload'],
 };
@@ -28,7 +29,7 @@ const nav = document.querySelector('#nav');
 const dialog = document.querySelector('#task-dialog');
 const menu = document.querySelector('#menu');
 for (const placeholder of document.querySelectorAll('[data-symbol]')) placeholder.innerHTML = icon(placeholder.dataset.symbol);
-nav.innerHTML = [['Estudo','inicio','inteligencia','cronograma','revisoes','simulados','desempenho'],['Biblioteca','aulas','questoes','apostilas','importar']]
+nav.innerHTML = [['Estudo','inicio','guiado','inteligencia','cronograma','revisoes','simulados','desempenho'],['Biblioteca','aulas','questoes','apostilas','importar']]
   .map(([name,...items])=>`<div class="nav-group"><span>${name}</span>${items.map(route=>`<a href="#${route}">${icon(sections[route][1])}<span>${sections[route][0]}</span></a>`).join('')}</div>`).join('');
 
 
@@ -214,22 +215,50 @@ async function attachPlayback(lesson,video) {
   for (const type of ['timeupdate','pause','seeked','ended']) video.addEventListener(type,update);
 }
 
+function trackLessonStart(study,lesson,at=Date.now()) {
+  return appendEvent({...study,playback:{...study.playback,[lesson.key]:{updated:at,seconds:study.playback[lesson.key]?.seconds??0}}},
+    learningEvent('lesson:'+today()+':'+lesson.key,'lesson_started',lesson.key,at));
+}
+
+function lessonVideo(lesson,local) {
+  if(local||lesson.hosted) return '<video class="video" id="local-video" controls preload="metadata"></video>';
+  return lesson.video?'<iframe class="video" title="Vídeo da aula no Drive" loading="lazy" referrerpolicy="no-referrer" src="'+mark(lesson.video)+'" allowfullscreen></iframe>':
+    empty('play','Vídeo não vinculado','Abra a aula na biblioteca para vincular um arquivo autorizado.');
+}
+
+async function loadGuidedVideo(lesson,player,isCurrent) {
+  const local=await entry('videos',lesson.key);
+  if(!isCurrent()) return;
+  player.innerHTML=lessonVideo(lesson,local)+(lesson.video?'<p class="muted video-note">O vídeo exige acesso no Google Drive. '+link(lesson.video.replace(/\/preview$/,'/view'),'Abrir no Drive')+'</p>':'')+
+    '<a href="#aulas/'+encodeURIComponent(lesson.key)+'">Abrir aula na biblioteca</a>';
+  const video=player.querySelector('video');
+  if(video) {
+    if(local) state.mediaUrl=URL.createObjectURL(local);
+    attachPlayback(lesson,video);
+    video.src=state.mediaUrl||lesson.hosted;
+  }
+  await saveStudy(study=>trackLessonStart(study,lesson));
+}
+
+async function finishGuidedLesson(lesson,update) {
+  await saveLessonProgress(progress=>({...progress,[lesson.key]:true}),study=>{
+    const next=update(study);
+    if(next===study||next.completed[lesson.key]) return next;
+    const at=Date.now();
+    return appendEvent({...next,completed:{...next.completed,[lesson.key]:{date:today(new Date(at)),title:lesson.title}}},
+      learningEvent(crypto.randomUUID(),'lesson_completed',lesson.key,at));
+  });
+}
+
 async function showLesson() {
   const group = currentGroup();
   const lesson = currentLesson();
   const visit = renderVersion;
   const local = lesson ? await entry('videos',lesson.key) : null;
   if (visit !== renderVersion) return;
-  if (lesson) {
-    const at=Date.now();
-    saveStudy(study=>appendEvent({...study,playback:{...study.playback,[lesson.key]:{updated:at,seconds:study.playback[lesson.key]?.seconds ?? 0}}},
-      learningEvent('lesson:'+today()+':'+lesson.key,'lesson_started',lesson.key,at))).catch(error=>notify(error.message));
-  }
+  if(lesson) saveStudy(study=>trackLessonStart(study,lesson)).catch(error=>notify(error.message));
   const related=state.data.documents.flatMap(row=>row.items).filter(item=>normalize(item.title).includes(normalize(group.title))).slice(0,5);
-  const display = !lesson ? '' : local || lesson.hosted
-    ? '<video class="video" id="local-video" controls preload="metadata"></video>'
-    : lesson.video ? '<iframe class="video" title="Vídeo da aula no Drive" loading="lazy" referrerpolicy="no-referrer" src="'+mark(lesson.video)+'" allowfullscreen></iframe>'
-      : empty('play','Vídeo não vinculado','Selecione o MP4 ou WebM desta aula.');
+  const display=lesson?lessonVideo(lesson,local):'';
   if (local) state.mediaUrl = URL.createObjectURL(local);
   const body = lesson ? '<p class="eyebrow">'+disciplineLabel(group.section)+'<span>'+mark(group.title)+'</span></p><h2>'+mark(lesson.title)+'</h2><p class="lesson-meta muted">'+mark(lesson.duration)+'</p>'+display+
     (!local&&!lesson.hosted&&lesson.video?'<p class="muted video-note">A reprodução segue o acesso concedido no Google Drive. Vincule um vídeo local autorizado para retomar pelo tempo salvo.</p>':'')+
@@ -372,13 +401,22 @@ async function saveLessonProgress(progress, study) {
     const tx=database.transaction('data','readwrite');
     const store=tx.objectStore('data');
     const read=store.get('study');
-    read.onsuccess=()=>{
-      if(typeof study==='function') study=study({...emptyStudy(),...read.result});
-      store.put(progress,'progress');
-      store.put(study,'study');
+    const readProgress=store.get('progress');
+    let failure;
+    readProgress.onsuccess=()=>{
+      try {
+        const latest={...emptyStudy(),...read.result};
+        const next=typeof study==='function'?study(latest):study;
+        if(next!==latest) {
+          progress=typeof progress==='function'?progress(readProgress.result??{}):progress;
+          store.put(progress,'progress');
+          store.put(next,'study');
+        } else progress=readProgress.result??{};
+        study=next;
+      } catch(error) {failure=error;tx.abort();}
     };
     tx.oncomplete=resolve;
-    tx.onabort=tx.onerror=()=>reject(tx.error);
+    tx.onabort=tx.onerror=()=>reject(failure??tx.error);
   });
   state.progress=progress;
   state.study=study;
@@ -474,6 +512,7 @@ try {
   if(typeof preferences.subject==='string') state.calendarSubject=preferences.subject;
   if(typeof preferences.kind==='string') state.calendarKind=preferences.kind;
 } catch {}
+const guided=attachGuided({state,view,render,notify,saveStudy,completeLesson:finishGuidedLesson,loadVideo:loadGuidedVideo});
 const intelligence=attachIntelligence({state,view,notify,saveStudy});
 const planner=attachPlanner({state,view,dialog,render,notify,saveStudy,selectScheduleDay});
 const focusSet=focusDate=>state.study.tasks.filter(row=>row.date===focusDate&&row.kind!=='Compromisso').sort(byTime);
@@ -603,6 +642,7 @@ async function render() {
   }
   document.querySelector('#breadcrumb').textContent=sections[state.area][0];
   view.setAttribute('aria-busy','false');
+  if (state.area==='guiado') return guided.show();
   if (state.area==='inteligencia') return intelligence.show();
   if (state.area==='importar') return showImports();
   if (state.area==='inicio') { view.innerHTML=dashboard(state); return; }

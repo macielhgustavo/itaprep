@@ -1,3 +1,4 @@
+import { guidedQuestions } from './intelligence/guided/trails.mjs';
 import { buildCatalog, checkedQuestions, normalize } from './model.mjs';
 import { buildPractice } from './treino.mjs';
 import { buildExpandedPractice } from './treino-ampliado.mjs';
@@ -21,6 +22,7 @@ export async function loadPublished() {
     ...buildPractice(data.groups),
     ...buildExpandedPractice(data.groups),
     ...buildProgression(data.groups),
+    ...guidedQuestions.filter(question=>keys.has(question.aula)),
   ]},keys);
   return {source,data,questions};
 }

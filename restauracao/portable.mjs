@@ -17,6 +17,28 @@ const text = (value,max) => typeof value === 'string' && value.length <= max;
 const attempt = row => isObject(row) && dateOk(row.date) && integer(row.choice,0,5) && typeof row.correct==='boolean' &&
   (row.seconds==null||integer(row.seconds,0,3600));
 
+function guidedBackup(value) {
+  if(value?.v!==1||!keyOk(value.id)||!text(value.reason,500)||!integer(value.updatedAt,0,8640000000000000)||
+    !Array.isArray(value.steps)||!integer(value.steps.length,1,40)||!integer(value.position,0,value.steps.length)||
+    (!value.ended&&value.position>=value.steps.length)) return null;
+  const steps=value.steps.map(item=>isObject(item)&&['theory','practice','review'].includes(item.kind)&&keyOk(item.content)&&integer(item.minutes,1,60)?
+    {kind:item.kind,content:item.content,minutes:item.minutes,skill:keyOk(item.skill)?item.skill:undefined,task:keyOk(item.task)?item.task:undefined}:null);
+  if(steps.some(item=>!item)||steps.reduce((sum,item)=>sum+item.minutes,0)>60) return null;
+  const results={};
+  for(const item of steps) {
+    const key=item.kind+':'+item.content;
+    const row=value.results?.[key];
+    if(!isObject(row)) continue;
+    results[key]={
+      outcome:['complete','skip'].includes(row.outcome)?row.outcome:undefined,
+      choice:integer(row.choice,0,5)?row.choice:undefined,
+      correct:typeof row.correct==='boolean'?row.correct:undefined,
+      followup:keyOk(row.followup?.id)&&dateOk(row.followup?.date)?{id:row.followup.id,date:row.followup.date}:null,
+    };
+  }
+  return {v:1,id:value.id,reason:value.reason,updatedAt:value.updatedAt,steps,results,position:value.position,paused:value.paused===true,ended:value.ended===true};
+}
+
 export function readStudyExport(value) {
   if (value?.format !== 'bbf.study' || value.version !== 1 || !isObject(value.study)) throw Error('Escolha um arquivo de progresso exportado pelo BBF.');
   const study=emptyStudy();
@@ -47,6 +69,7 @@ export function readStudyExport(value) {
   study.drafts=pairs(input.drafts,value=>text(value,3000));
   study.doubts=pairs(input.doubts,value=>value===true);
   study.events=mergeEvents(input.events);
+  study.guidedSession=guidedBackup(input.guidedSession);
   study.retention=validRetention(input.retention);
   study.engineGoal=input.engineGoal?objectiveOf(input.engineGoal).id:null;
   study.memoryItems=pairs(input.memoryItems,row=>{
@@ -85,6 +108,7 @@ export function mergeStudyExport(current,progress,incoming) {
     cards:mergeCards(imported.cards,current.cards), playback, favorites:{...imported.favorites,...current.favorites},
     attempts:mergeRows(imported.attempts,current.attempts,row=>row.id??[row.question,row.date,row.choice].join(':')),
     drafts:{...imported.drafts,...current.drafts}, doubts:{...imported.doubts,...current.doubts},
+    guidedSession:(imported.guidedSession?.updatedAt??0)>(current.guidedSession?.updatedAt??0)?imported.guidedSession:current.guidedSession,
     events:mergeEvents(imported.events,current.events), memoryItems:{...imported.memoryItems,...current.memoryItems},
     retention:current.retention!==.9?current.retention:imported.retention, engineGoal:current.engineGoal??imported.engineGoal,
     exams:mergeRows(imported.exams,current.exams,row=>row.id), preferences:current.preferences??imported.preferences,

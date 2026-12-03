@@ -1,4 +1,4 @@
-const name='bbf-intelligence-1';
+const name='bbf-intelligence-1-1';
 const assets=new Set([
   '/',
   '/acervo.mjs',
@@ -12,6 +12,7 @@ const assets=new Set([
   '/design.mjs',
   '/desk.mjs',
   '/extras.mjs',
+  '/guided.css',
   '/intelligence.css',
   '/intelligence/adaptive/select.mjs',
   '/intelligence/assessment/objectives.mjs',
@@ -21,6 +22,9 @@ const assets=new Set([
   '/intelligence/core/provider.mjs',
   '/intelligence/diagnostic/probe.mjs',
   '/intelligence/forecasting/scenarios.mjs',
+  '/intelligence/guided/session.mjs',
+  '/intelligence/guided/trails.mjs',
+  '/intelligence/guided/view.mjs',
   '/intelligence/knowledge/graph.mjs',
   '/intelligence/mastery/model.mjs',
   '/intelligence/memory/fsrs.mjs',

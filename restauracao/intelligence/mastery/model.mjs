@@ -1,9 +1,11 @@
+import { curatedFamilies } from '../guided/trails.mjs';
 import { dayMs, model, probability, version } from '../core/config.mjs';
 import { learningEvidence } from '../persistence/events.mjs';
 
 export function familyOf(question) {
   if(!question) return '';
   if(question.family) return question.family;
+  if(curatedFamilies.has(question.id)) return curatedFamilies.get(question.id);
   return /^(treino-ampliado|progressao)-/.test(question.id)?question.id.replace(/-\d+$/,''):question.id;
 }
 
