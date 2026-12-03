@@ -17,7 +17,7 @@ export function monday(key) {
   return addDays(key, -((weekday + 6) % 7));
 }
 
-export const emptyStudy = () => ({ tasks: [], completed: {}, reviews: {}, answers: {}, attempts: [], cards: {}, favorites: {}, playback: {}, exams: [], activeExam: null, preferences: null });
+export const emptyStudy = () => ({ tasks: [], completed: {}, reviews: {}, answers: {}, attempts: [], cards: {}, favorites: {}, playback: {}, exams: [], activeExam: null, preferences: null, focus: null, drafts: {}, doubts: {}, agendaHistory: null });
 
 export function validateTask(input) {
   const title = String(input.title || '').trim();
@@ -28,14 +28,14 @@ export function validateTask(input) {
   try { if (addDays(date, 0) !== date) throw Error(); }
   catch { throw Error('Informe uma data válida.'); }
   if (!Number.isInteger(minutes) || minutes < 5 || minutes > 360) throw Error('Informe uma duração entre 5 e 360 minutos.');
-  if (!['Aula','Questões','Leitura','Estudo livre','Revisão'].includes(input.kind)) throw Error('Escolha um tipo de atividade.');
+  if (!['Aula','Questões','Leitura','Estudo livre','Revisão','Intervalo','Compromisso'].includes(input.kind)) throw Error('Escolha um tipo de atividade.');
   return { title, date, minutes, kind:input.kind };
 }
 
 export function reviewsFor(study, date, lessonNames) {
   const origins = [
     ...Object.entries(study.completed).map(([id, value]) => ({ id:'lesson:'+id, title:lessonNames[id] || value.title, date:value.date, lesson:id })),
-    ...study.tasks.filter(task=>task.doneDate).map(task=>({ id:'task:'+task.id,title:task.title,date:task.doneDate })),
+    ...study.tasks.filter(task=>task.doneDate&&task.kind!=='Intervalo'&&task.kind!=='Compromisso').map(task=>({ id:'task:'+task.id,title:task.title,date:task.doneDate })),
   ];
   return origins.flatMap(source => [1,7,30].map(delay => {
     const id = source.id+':'+delay;
@@ -49,7 +49,7 @@ export function stats(study, date) {
   const end = addDays(week, 6);
   const keys = Array.from({ length:7 }, (_,i)=>addDays(week,i));
   const tasks = study.tasks.filter(task=>task.date>=week && task.date<=end);
-  const taskEvents = study.tasks.filter(task=>task.doneDate).map(task=>({date:task.doneDate, minutes:task.minutes}));
+  const taskEvents = study.tasks.filter(task=>task.doneDate&&task.kind!=='Intervalo'&&task.kind!=='Compromisso').map(task=>({date:task.doneDate, minutes:task.minutes}));
   const lessonEvents = Object.values(study.completed).map(lesson=>({date:lesson.date, minutes:0}));
   const reviewEvents = Object.values(study.reviews).map(day=>({date:day,minutes:0}));
   const recorded = new Set((study.attempts ?? []).map(answer=>answer.question));

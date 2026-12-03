@@ -115,7 +115,7 @@ export function recommend(groups, questions, study, date) {
       .find(row => row && (metrics.get(row.id)?.mastery ?? .5) < .55);
     const due = cardsByGroup.get(group.id) ?? 0;
     let action = 'Diagnóstico';
-    let level = goal === 'ITA / IME' ? 3 : 2;
+    let level = ['ITA / IME','ITA','IME'].includes(goal) ? 3 : 2;
     let reason = 'Amostra inicial para estimar o domínio.';
     if (due) {
       action = 'Revisar erros'; reason = due+' revisão(ões) vencida(s).';
@@ -126,7 +126,7 @@ export function recommend(groups, questions, study, date) {
     } else if (metric && metric.count >= 3) {
       const slow = metric.averageSeconds != null && metric.averageSeconds > 150;
       const advance = metric.count >= 5 && metric.mastery >= .7 && !slow;
-      action = advance ? 'Avançar' : 'Consolidar'; level = advance ? (goal === 'ITA / IME' ? 6 : 4) : 3;
+      action = advance ? 'Avançar' : 'Consolidar'; level = advance ? (['ITA / IME','ITA','IME'].includes(goal) ? 6 : 4) : 3;
       reason = slow ? 'Pratique a aplicação com mais fluidez.' : Math.round(metric.accuracy*100)+'% de acertos em '+metric.count+' tentativas.';
     }
     const target = !due && prerequisite ? prerequisite : group;
@@ -142,7 +142,7 @@ export function validatePreferences(values) {
   const goal = String(values.goal ?? '');
   const weekly = Number(values.weekly ?? 0);
   if (!minutes.every(value=>Number.isInteger(value) && value >= 0 && value <= 720)) throw Error('Use até 12 horas por dia.');
-  if (!['Fundamentos','ENEM','ITA / IME'].includes(goal)) throw Error('Escolha um objetivo acadêmico.');
+  if (!['Fundamentos','ENEM','ITA / IME','ITA','IME','EsPCEx','Outro vestibular','Personalizado'].includes(goal)) throw Error('Escolha um objetivo acadêmico.');
   if (!Number.isInteger(weekly) || weekly < 0 || weekly > 5040) throw Error('Informe uma meta de até 84 horas por semana.');
   return { minutes, goal, weekly };
 }

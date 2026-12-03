@@ -1,3 +1,5 @@
+import { clock, byTime } from './calendar.mjs';
+import { disciplineLabel, discipline } from './design.mjs';
 import { taskAction } from './planner-view.mjs';
 import { adaptivePanel, analytics, reviewCards } from './extras.mjs';
 import { addDays, dateLabel, monday, reviewsFor, stats, today } from './study.mjs';
@@ -27,30 +29,23 @@ function dailyReview(row) {
 export function dashboard(state) {
   const date=today();
   const summary=stats(state.study,date);
-  const tasks=state.study.tasks.filter(task=>task.date===date);
-  const due=queue(state,date).filter(row=>!row.done && row.due<=date);
-  const totalLessons=state.data.groups.reduce((sum,group)=>sum+group.items.length,0);
-  const finished=state.data.groups.reduce((sum,group)=>sum+group.items.filter(item=>state.progress[item.key]).length,0);
-  const library=state.data.groups.flatMap(group=>group.items);
-  const next=[...library].filter(item=>!state.progress[item.key] && state.study.playback[item.key]).sort((a,b)=>state.study.playback[b.key].updated-state.study.playback[a.key].updated)[0] ?? library.find(item=>!state.progress[item.key]);
-  const cardCount=Object.values(state.study.cards).filter(card=>card.due<=date).length;
-  const goal=state.study.preferences?.weekly ?? 0;
-  const bySubject=new Map();
-  for (const group of state.data.groups) {
-    const row=bySubject.get(group.section) ?? {total:0,done:0};
-    row.total+=group.items.length;
-    row.done+=group.items.filter(item=>state.progress[item.key]).length;
-    bySubject.set(group.section,row);
-  }
-  const goalDescription=goal?duration(summary.minutes)+' de '+duration(goal)+' na meta da semana':dateShort(summary.week)+' a '+dateShort(summary.end);
-  return `<div class="page-head home-head"><div><p class="date-kicker">${dateLabel(date,{weekday:'long',day:'numeric',month:'long'})}</p><h1>Visão geral</h1><p>Planeje o dia, retome suas aulas e mantenha as revisões em dia.</p></div>${newTask}</div>
-  <div class="metric-strip"><div><span>Atividades da semana</span><b>${summary.done}<small> / ${summary.planned}</small></b></div><div><span>Revisões a fazer</span><b>${due.length+cardCount}</b></div><div><span>Precisão na semana</span><b>${summary.answered?Math.round(summary.correct/summary.answered*100)+'%':'—'}</b></div><div><span>Aulas concluídas</span><b>${finished}${totalLessons?`<small> / ${totalLessons}</small>`:''}</b></div></div>
-  <div class="dashboard-grid"><section class="panel">${sectionHeader('Cronograma de hoje','',nextLink('cronograma','Ver semana'))}${tasks.length ? list(tasks,taskRow) : empty('calendar','Seu dia ainda está livre','Adicione uma aula, um bloco de exercícios ou uma leitura.',newTask)}</section>
-  <section class="panel">${sectionHeader('Atividade semanal',goalDescription,nextLink('desempenho','Detalhes'))}${weekChart(summary,date)}</section>
-  <section class="panel">${sectionHeader('Fila de revisão','',nextLink('revisoes','Ver revisões'))}${cardCount?'<p class="dashboard-inline">'+cardCount+' questão(ões) para reavaliar · '+nextLink('revisoes','Abrir caderno')+'</p>':''}${due.length ? list(due.slice(0,3),dailyReview) : cardCount?'':empty('review','Nenhuma revisão para hoje','Quando você conclui uma atividade, agendamos revisões em 1, 7 e 30 dias.')}</section>
-  <section class="panel">${sectionHeader('Retomar os estudos')}${next ? empty('play',next.title,'Continue pelo próximo conteúdo do acervo.',`<button class="button" data-open-lesson="${esc(next.key)}">Abrir aula ${icon('arrow')}</button>`) : empty('book',totalLessons?'Catálogo concluído':'Carregue seu acervo',totalLessons?'Você pode praticar questões ou retomar uma aula.':'Importe as aulas e apostilas recuperadas do BBF.',nextLink(totalLessons?'questoes':'importar',totalLessons?'Praticar':'Importar acervo'))}</section></div>`+adaptivePanel(state)+
-    '<section class="panel">'+sectionHeader('Progresso por disciplina','',nextLink('desempenho','Ver detalhes'))+
-    '<ul class="study-list">'+[...bySubject].map(([name,row])=>'<li class="study-row subject-progress"><strong>'+esc(name)+'</strong><progress aria-label="'+esc(name)+'" value="'+row.done+'" max="'+row.total+'"></progress><span>'+row.done+' / '+row.total+'</span></li>').join('')+'</ul></section>';
+  const tasks=state.study.tasks.filter(task=>task.date===date).sort(byTime);
+  const next=tasks.find(task=>!task.doneDate&&task.kind!=='Compromisso');
+  const due=queue(state,date).filter(row=>!row.done&&row.due<=date);
+  const cards=Object.values(state.study.cards).filter(card=>card.due<=date).length;
+  const done=tasks.filter(task=>task.doneDate).length;
+  const groups=new Map(state.data.groups.map(group=>[group.id,group]));
+  const recent=state.data.groups.flatMap(group=>group.items).filter(item=>state.study.playback[item.key]&&!state.progress[item.key]).sort((a,b)=>state.study.playback[b.key].updated-state.study.playback[a.key].updated)[0];
+  const subject=groups.get(next?.group)?.section;
+  return '<div class="page-head home-head"><div><p class="date-kicker">'+esc(dateLabel(date,{weekday:'long',day:'numeric',month:'long'}))+'</p><h1>Visão geral</h1></div>'+
+     '<a class="button" href="#cronograma">Abrir cronograma</a></div>'+
+    '<div class="day-board"><section class="next-study"><p>Próxima atividade</p><h2>'+esc(next?.title??(recent?'Continue de onde parou':'Seu dia está livre'))+'</h2>'+
+    (next?'<div class="next-meta">'+(subject?disciplineLabel(subject):'')+'<span>'+esc(next.kind)+' · '+duration(next.minutes)+(Number.isInteger(next.start)?' · '+clock(next.start):'')+'</span></div><button class="primary" data-focus-start="'+date+'">Começar meu dia</button>':
+    recent?'<button class="primary" data-open-lesson="'+esc(recent.key)+'">'+esc(recent.title)+'</button>':'<p>Gere seu planejamento para ver o que estudar hoje.</p><a class="button primary" href="#cronograma">Organizar meus estudos</a>')+
+    '</section><section class="day-status"><div><span>Blocos concluídos hoje</span><strong>'+done+' <small>/ '+tasks.length+'</small></strong><progress value="'+done+'" max="'+Math.max(1,tasks.length)+'" aria-label="Progresso do dia"></progress></div><div><span>Revisões pendentes</span><strong>'+ (due.length+cards)+'</strong>'+nextLink('revisoes','Revisar conteúdos')+'</div></section></div>'+
+    '<div class="day-columns"><section class="panel">'+sectionHeader('Agenda de hoje','',nextLink('cronograma','Ver semana'))+(tasks.length?list(tasks,taskRow):empty('calendar','Nenhuma atividade','O plano aparecerá aqui quando você agendar os estudos.'))+'</section>'+
+    '<section class="panel">'+sectionHeader('Atividade na semana',dateShort(summary.week)+' – '+dateShort(summary.end),nextLink('desempenho','Desempenho'))+weekChart(summary,date)+'</section></div>'+
+    adaptivePanel(state);
 }
 
 export function revisions(state) {
@@ -82,7 +77,9 @@ export function taskDialog(state, id, date) {
   return `<form id="task-form" data-edit="${esc(task?.id)}"><header><h2 id="task-title">${task?'Editar atividade':'Nova atividade'}</h2><button class="icon-button ghost" type="button" data-close-dialog aria-label="Fechar">×</button></header>
     <label class="file-label">Título<input name="title" maxlength="120" value="${esc(initial.title)}" required autofocus placeholder="Ex.: Cinemática · exercícios"></label>
     <div class="form-grid"><label class="file-label">Data<input type="date" name="date" value="${initial.date}" required></label><label class="file-label">Duração em minutos<input type="number" name="minutes" min="5" max="360" step="1" value="${initial.minutes}" required></label></div>
-    <label class="file-label">Tipo de atividade<select name="kind">${['Aula','Questões','Leitura','Estudo livre','Revisão'].map(kind=>`<option ${initial.kind===kind?'selected':''}>${kind}</option>`).join('')}</select></label>
+    <div class="form-grid"><label class="file-label">Início<input name="start" type="time" value="${Number.isInteger(initial.start)?clock(initial.start):''}"></label><label class="check-line"><input type="checkbox" name="fixed" ${initial.fixed?'checked':''}> Compromisso fixo</label></div>
+    <label class="file-label">Tipo de atividade<select name="kind">${['Aula','Questões','Leitura','Estudo livre','Revisão','Compromisso'].map(kind=>`<option ${initial.kind===kind?'selected':''}>${kind}</option>`).join('')}</select></label>
+    <label class="file-label">Disciplina<select name="subject"><option value="">Sem disciplina</option>${[...new Set(state.data.groups.map(group=>group.section))].map(subject=>'<option '+(initial.subject===subject?'selected ':'')+'value="'+esc(subject)+'">'+esc(subject)+'</option>').join('')}</select></label>
     <p id="form-error" class="form-error" role="alert"></p>
     <div class="dialog-actions">${task?`<button class="remove-action ghost" type="button" data-remove-task="${esc(task.id)}">Remover atividade</button>`: ''}<button type="button" data-close-dialog>Cancelar</button><button class="primary">Salvar atividade</button></div></form>`;
 }

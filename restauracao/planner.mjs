@@ -88,6 +88,8 @@ function lessonStage(lesson) {
 
 export function buildWeeklyPlan({study, progress, groups, questions, week, date, id, moveOverdue=false}) {
   const preferences=study.preferences;
+  const daysToExam=preferences.examDate?(Date.parse(preferences.examDate)-Date.parse(date))/86400000:Infinity;
+  const examPrep=daysToExam>=0&&daysToExam<=21;
   const {dates,goal,budget,already}=weekCapacity(study.tasks,preferences,week,date);
   const tasks=study.tasks.filter(task=>!dates.includes(task.date) || task.date<date || !task.generated || task.doneDate);
   const carried=new Set();
@@ -116,7 +118,10 @@ export function buildWeeklyPlan({study, progress, groups, questions, week, date,
   for (const item of recommend(groups,questions,study,date)) {
     if (!ranked.has(item.group.id)) ranked.set(item.group.id,item);
   }
-  const tracks=[...new Set(groups.filter(group=>questionByGroup.has(group.id)).map(group=>group.section))];
+  const subjects=[...new Set(groups.filter(group=>questionByGroup.has(group.id)).map(group=>group.section))];
+  const weighted=subjects.filter(subject=>preferences.priorities?.includes(subject) ||
+    (['ITA','IME','ITA / IME'].includes(preferences.goal)&&['Matemática','Física'].includes(subject)));
+  const tracks=preferences.startTimes?[...subjects,...weighted]:subjects;
   const modules=tracks.map(subject=>[...ranked.values()].filter(item=>item.group.section===subject));
   const cursors=tracks.map(()=>0);
   const upcoming=tasks.filter(task=>task.date>=date);
@@ -132,7 +137,8 @@ export function buildWeeklyPlan({study, progress, groups, questions, week, date,
     return row;
   };
   const practice=(day,minutes,item,lesson)=>{
-    const {group,level}=item;
+    const {group}=item;
+    const level=Math.min(6,(preferences.subjectLevels?.[group.section]??item.level)+(examPrep?1:0));
     const order=[...(questionByGroup.get(group.id)??[])].filter(question=>!usedQuestions.has(question.id)).sort((a,b)=>
       Number(b.aula===lesson?.key)-Number(a.aula===lesson?.key) ||
       Number(Boolean(study.answers[a.id]))-Number(Boolean(study.answers[b.id])) ||
@@ -167,7 +173,7 @@ export function buildWeeklyPlan({study, progress, groups, questions, week, date,
         const {group}=item;
         const lessons=group.items.filter(row=>!progress[row.key] && !study.completed[row.key] && !usedLessons.has(row.key));
         const lesson=lessons.sort((a,b)=>lessonStage(a)-lessonStage(b))[0];
-        if (lesson && lessonMinutes(lesson)<=minutes) {
+        if (lesson && lessonMinutes(lesson)<=minutes && (!examPrep||lessonStage(lesson)<3)) {
           const time=lessonMinutes(lesson);
           usedLessons.add(lesson.key);
           add(day,'Aula',time,lesson.title,{group:group.id,lesson:lesson.key});
@@ -175,7 +181,7 @@ export function buildWeeklyPlan({study, progress, groups, questions, week, date,
           placed=true;
         }
         if (minutes>=5) {
-          const time=Math.min(minutes,minutes>=45?35:minutes);
+          const time=Math.min(minutes,preferences.blockMinutes??(minutes>=45?35:minutes));
           if (practice(day,time,item,lesson??group.items.find(row=>row.key===item.lesson))) {
             minutes-=time;
             placed=true;

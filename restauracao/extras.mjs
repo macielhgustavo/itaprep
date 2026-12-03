@@ -1,3 +1,4 @@
+import { discipline, disciplineLabel } from './design.mjs';
 import { attemptsOf, catalogIndex, levels, metadata, recommend, subjectMetrics } from './learning.mjs';
 import { addDays, dateLabel, monday, today } from './study.mjs';
 import { mathText } from './math.mjs';
@@ -84,11 +85,19 @@ export function adaptivePanel(state) {
 
 export function reviewCards(state) {
   const questions=new Map(state.questions.map(question=>[question.id,question]));
-  const due=Object.entries(state.study.cards).filter(([id,row])=>questions.has(id) && row.due<=today()).sort((a,b)=>a[1].due.localeCompare(b[1].due));
+  const index=catalogIndex(state.data.groups);
+  const mastery=new Map(subjectMetrics(state.questions,state.data.groups,state.study).map(row=>[row.group,row.mastery]));
+  const priority=([id,card])=>{
+    const info=metadata(questions.get(id),index);
+    return (1-(mastery.get(info.group)??.5))*5+(card.lapses??0)+info.level*.4;
+  };
+  const due=Object.entries(state.study.cards).filter(([id,row])=>questions.has(id)&&row.due<=today())
+    .sort((a,b)=>a[1].due.localeCompare(b[1].due)||priority(b)-priority(a));
   if (!due.length) return panel('Caderno de revisão','<p class="muted">Erros de questões entram nesta fila. Você também pode adicionar questões manualmente.</p>');
   const [id,card]=due[0];
   const question=questions.get(id);
-  return panel('Caderno de revisão · '+due.length+' para hoje','<p>'+mathText(question.enunciado)+'</p><ol class="review-options" type="A">'+question.alternativas.map(answer=>'<li>'+mathText(answer)+'</li>').join('')+
+  const info=metadata(question,index);
+  return panel('Caderno de revisão · '+due.length+' para hoje','<div class="review-context">'+disciplineLabel(info.subject)+' <span>'+esc(info.topic)+'</span></div><p>'+mathText(question.enunciado)+'</p><ol class="review-options" type="A">'+question.alternativas.map(answer=>'<li>'+mathText(answer)+'</li>').join('')+
     '</ol><details class="result-details"><summary>Mostrar gabarito e avaliar lembrança</summary><p class="answer">'+mathText(question.alternativas[question.gabarito])+'</p><p>'+mathText(question.explicacao)+'</p><div class="actions">'+
     [['again','Repetir'],['hard','Difícil'],['good','Bom'],['easy','Fácil']].map(([value,label])=>'<button data-card="'+esc(id)+'" data-grade="'+value+'">'+label+'</button>').join('')+
     '</div></details><p class="muted">Vencimento: '+esc(dateShort(card.due))+'</p>');
@@ -117,8 +126,8 @@ export function analytics(state) {
     subjects.set(group.section,item);
   }
   return '<div class="metric-strip"><div><span>Taxa de acertos geral</span><b>'+percent(records.filter(row=>row.correct).length,records.length)+'</b></div><div><span>Tempo médio por questão</span><b>'+average+'</b></div><div><span>Semana / meta</span><b>'+total+' min'+(goal?' / '+goal+' min':'')+'</b></div></div>'+
-    panel('Domínio estimado por assunto',metrics.length?table(['Assunto','Tentativas','Acerto','Domínio','Tempo médio'],metrics.map(row=>[row.topic,row.count,percent(row.correct,row.count),percent(row.mastery,1),row.averageSeconds==null?'—':formatSeconds(row.averageSeconds)])):'<p class="muted">Resolva questões para estimar o domínio por assunto.</p>')+
-    panel('Progresso por disciplina',table(['Disciplina','Aulas concluídas'],[...subjects].map(([name,row])=>[name,row.done+' / '+row.total])))+
+    panel('Domínio estimado por assunto',metrics.length?'<div class="mastery-list">'+metrics.map(row=>'<details data-subject="'+discipline(row.subject)[0]+'"><summary><span>'+disciplineLabel(row.subject)+'<strong>'+esc(row.topic)+'</strong></span><progress aria-label="Domínio estimado" value="'+row.mastery+'" max="1"></progress><strong>'+percent(row.mastery,1)+'</strong></summary><p>'+row.count+' tentativas · '+percent(row.correct,row.count)+' de acertos · '+(row.averageSeconds==null?'tempo não registrado':formatSeconds(row.averageSeconds)+' de tempo médio')+'</p></details>').join('')+'</div>':'<p class="muted">Resolva questões para estimar o domínio por assunto.</p>')+
+    panel('Progresso por disciplina','<div class="mastery-list">'+[...subjects].map(([name,row])=>'<div class="mastery-progress" data-subject="'+discipline(name)[0]+'">'+disciplineLabel(name)+'<progress aria-label="Aulas concluídas" value="'+row.done+'" max="'+row.total+'"></progress><span>'+row.done+' / '+row.total+'</span></div>').join('')+'</div>')+
     panel('Histórico dos últimos 14 dias',table(['Data','Tentativas','Acerto'],recent))+
     panel('Tempo planejado concluído nesta semana',times.size?table(['Atividade','Minutos'],[...times]):'<p class="muted">Marque uma atividade do cronograma como concluída para contabilizar seu tempo planejado.</p>');
 }

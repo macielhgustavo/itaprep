@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#171a1a" media="(prefers-color-scheme: dark)">
   <title>Básico Bem Feito</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/studio.css">
   <script type="module" src="/app.mjs"></script>
 </head>
 <body>
@@ -14,15 +15,17 @@
   <aside class="rail" id="rail">
     <a class="brand" href="#inicio"><span class="brand-mark" aria-hidden="true">B<span>²</span><b>+</b>F</span><span>Básico<br>Bem Feito</span></a>
     <nav id="nav" aria-label="Navegação principal"></nav>
-    <div class="rail-foot"><div class="local-status"><i></i> Progresso neste dispositivo</div></div>
+    <div class="rail-foot"><button id="collapse-rail" class="ghost" aria-label="Recolher ou expandir navegação" aria-expanded="true" aria-controls="nav"><span data-symbol="panel"></span><span>Recolher menu</span></button><div class="local-status"><i></i> Progresso neste dispositivo</div></div>
   </aside>
   <div class="workspace">
-    <header class="topbar"><div class="crumb"><button id="menu" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="rail">☰</button><span>Meu estudo</span><span class="crumb-separator">/</span><strong id="breadcrumb">Visão geral</strong></div><div class="top-tools"><button type="button" id="theme" class="ghost compact">Sistema</button><a href="#importar" class="top-action"><span data-symbol="upload"></span><span>Meu acervo</span></a></div></header>
+    <header class="topbar"><div class="crumb"><button id="menu" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="rail">☰</button><span>Meu estudo</span><span class="crumb-separator">/</span><strong id="breadcrumb">Visão geral</strong></div><div class="top-tools"><button id="search-global" class="global-search" aria-label="Busca global"><span data-symbol="search"></span><span>Buscar</span><kbd>Ctrl K</kbd></button><button type="button" id="theme" class="ghost compact">Sistema</button><a href="#importar" class="top-action"><span data-symbol="upload"></span><span>Meu acervo</span></a></div></header>
     <main id="main" tabindex="-1">
       <div id="status" class="status" role="status" aria-live="polite"></div>
-      <section id="view" aria-label="Área de estudo" aria-busy="true"><p>Carregando seus estudos…</p></section>
+      <section id="view" aria-label="Área de estudo" aria-busy="true"><div class="skeleton" role="status" aria-label="Carregando seus estudos"><i></i><i></i><i></i></div></section>
     </main>
   </div>
+  <nav class="mobile-tabs" aria-label="Atalhos no celular"><a href="#inicio"><span data-symbol="home"></span>Hoje</a><a href="#cronograma"><span data-symbol="calendar"></span>Plano</a><a href="#aulas"><span data-symbol="play"></span>Aulas</a><a href="#questoes"><span data-symbol="questions"></span>Questões</a><a href="#revisoes"><span data-symbol="review"></span>Revisões</a></nav>
+  <dialog id="palette" aria-label="Busca global"><div><input type="search" aria-label="Buscar páginas, aulas e questões" placeholder="Busque páginas, aulas ou questões"><button data-close-palette class="ghost" aria-label="Fechar busca">Esc</button></div><div class="palette-results"></div></dialog>
   <dialog id="task-dialog" aria-labelledby="task-title"></dialog>
   <template id="imports">
     <div class="page-head"><div><h1>Meu acervo</h1><p>Importe os conteúdos recuperados e gerencie os arquivos deste dispositivo.</p></div></div>

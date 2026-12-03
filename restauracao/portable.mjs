@@ -1,4 +1,5 @@
 import { emptyStudy, validateTask } from './study.mjs';
+import { plannerOptions } from './calendar.mjs';
 import { validatePreferences } from './learning.mjs';
 
 const keyOk = value => typeof value === 'string' && /^[a-z0-9][a-z0-9:_-]{0,119}$/i.test(value) && !['constructor','prototype'].includes(value.toLowerCase());
@@ -18,6 +19,9 @@ export function readStudyExport(value) {
   const input=value.study;
   study.tasks=values(input.tasks,task=>isObject(task) && keyOk(task.id) && (!task.doneDate||dateOk(task.doneDate))).map(task=>({
     ...validateTask(task), id:task.id, doneDate:task.doneDate || null, generated:task.generated===true,
+    start:integer(task.start,0,1439)&&task.start+Number(task.minutes)<=1440?task.start:undefined,
+    fixed:task.fixed===true, actualMinutes:integer(task.actualMinutes,0,720)?task.actualMinutes:undefined,
+    note:text(task.note,2000)?task.note:undefined, subject:text(task.subject,80)?task.subject:undefined,
     lesson:keyOk(task.lesson)?task.lesson:undefined, group:keyOk(task.group)?task.group:undefined,
     questionIds:Array.isArray(task.questionIds)?[...new Set(task.questionIds.filter(id=>text(id,120)&&id.trim()))].slice(0,16):undefined,
   }));
@@ -29,7 +33,12 @@ export function readStudyExport(value) {
   study.cards=pairs(input.cards,row=>isObject(row)&&dateOk(row.due)&&integer(row.interval,1,365)&&integer(row.repetitions,0,10000)&&integer(row.lapses,0,10000)&&row.ease>=1.3&&row.ease<=3.2);
   study.playback=pairs(input.playback,row=>isObject(row)&&typeof row.updated==='number'&&Number.isFinite(row.updated)&&typeof row.seconds==='number'&&row.seconds>=0);
   study.exams=values(input.exams,row=>isObject(row)&&keyOk(row.id)&&dateOk(row.date)&&Array.isArray(row.ids)&&row.ids.length>=1&&row.ids.length<=50&&row.ids.every(keyOk)&&isObject(row.picks)&&Object.values(row.picks).every(pick=>integer(pick,0,5))&&integer(row.seconds,0,10800));
-  if (input.preferences) study.preferences=validatePreferences({...Object.fromEntries(input.preferences.minutes.map((value,i)=>['minutes'+i,value])),goal:input.preferences.goal,weekly:input.preferences.weekly});
+  if (input.preferences) {
+    const base=validatePreferences({...Object.fromEntries(input.preferences.minutes.map((value,i)=>['minutes'+i,value])),goal:input.preferences.goal,weekly:input.preferences.weekly});
+    study.preferences=Array.isArray(input.preferences.startTimes)?plannerOptions(input.preferences,base):base;
+  }
+  study.drafts=pairs(input.drafts,value=>text(value,3000));
+  study.doubts=pairs(input.doubts,value=>value===true);
   return {study,progress:pairs(value.progress,flag=>flag===true)};
 }
 
@@ -47,6 +56,7 @@ export function mergeStudyExport(current,progress,incoming) {
     answers:{...imported.answers,...current.answers},
     cards:{...imported.cards,...current.cards}, playback, favorites:{...imported.favorites,...current.favorites},
     attempts:mergeRows(imported.attempts,current.attempts,row=>row.id??[row.question,row.date,row.choice].join(':')),
+    drafts:{...imported.drafts,...current.drafts}, doubts:{...imported.doubts,...current.doubts},
     exams:mergeRows(imported.exams,current.exams,row=>row.id), preferences:current.preferences??imported.preferences,
   }};
 }
