@@ -1,8 +1,28 @@
 # Biblioteca privada do BBF · ingestão local 1.0
 
-O importador lê exportações oficiais do Telegram Desktop, arquivos e pastas locais. O acervo em disco fica sob o controle do estudante. O deploy público da Vercel contém os recursos da aplicação e o acervo autorizado que já fazia parte do BBF. Os dados, objetos de mídia e estados de importação da biblioteca privada ficam no computador.
+O importador lê exportações oficiais do Telegram Desktop, arquivos e pastas locais. O piloto do Teorema Militar também pode ser sincronizado pelo cliente da API do Telegram. O acervo em disco fica sob o controle do estudante. O deploy público da Vercel contém os recursos da aplicação e o acervo autorizado que já fazia parte do BBF. Os dados, objetos de mídia e estados de importação da biblioteca privada ficam no computador.
 
-## Como executar
+## Sincronização automática do piloto
+
+O sincronizador seleciona as aulas 66–75 de Trigonometria do Full EsPCEx, pelas tags `F0089` a `F0098` do canal identificado. Baixa cada vídeo, confere o tamanho anunciado, passa o arquivo pelo importador e associa o vídeo disponível ao assunto de Trigonometria. Itens já disponíveis são ignorados. Mensagens com tag ambígua, cópia restringida ou mídia incompatível ficam pendentes. A consulta percorre até 250 mensagens recentes e busca pelo identificador no histórico do mesmo canal quando necessário.
+
+Instale Python 3.10+, Node e FFprobe no computador. Use os comandos na raiz do repositório. Crie uma credencial de aplicativo em [my.telegram.org/apps](https://my.telegram.org/apps) e execute a configuração inicial em seu próprio terminal. Informe o API ID, o API hash, o telefone e o código do Telegram quando solicitado. `titular` indica autorização de cópia concedida pelo titular. Use `proprio` ou `licenca-livre` se for o caso.
+
+```sh
+python3 -m venv ~/.bbf-telegram-env
+~/.bbf-telegram-env/bin/python -m pip install 'Telethon>=1.40,<2'
+~/.bbf-telegram-env/bin/python restauracao/scripts/telegram-sync.py --setup --permission titular --watch
+```
+
+No Windows PowerShell, crie o ambiente com `py -m venv "$HOME\.bbf-telegram-env"` e use `& "$HOME\.bbf-telegram-env\Scripts\python.exe"` no lugar do executável Python dos comandos seguintes.
+
+O modo `--watch` verifica pendências a cada cinco minutos enquanto o processo estiver aberto e encerra quando o piloto estiver completo. Se interromper com Ctrl+C, execute `~/.bbf-telegram-env/bin/python restauracao/scripts/telegram-sync.py --watch` para continuar. Uma sessão revogada pelo Telegram exige executar com `--setup` novamente. Os arquivos de configuração e a sessão ficam em `telegram-inbox` dentro da pasta privada. Mantenha-os no computador e exclua essa subpasta de backups compartilhados. As mídias validadas permanecem em `objects`, com o catálogo em `inventory.json`. Para usar outro disco, passe o mesmo `--store` ao sincronizador e ao servidor da biblioteca.
+
+Abra o acervo executando `node restauracao/scripts/content-library.mjs serve`. Use o endereço e o código exibidos no terminal e acesse **Aulas**. O fluxo consulta apenas o lote autorizado do piloto. Para ampliar o lote, revise a autorização e registre as novas aulas e o vínculo curricular.
+
+Teste o sincronizador com `python3 -B -m unittest discover -s restauracao/scripts -p test_telegram_sync.py`. Os testes substituem as chamadas do Telegram e exercitam o importador real com vídeo criado pelo FFmpeg.
+
+## Importação manual e outras fontes
 
 Instale Node com suporte a ES modules e FFprobe no PATH. FFmpeg é necessário para rodar o teste de integração que cria um vídeo próprio. Os comandos a seguir partem da raiz do repositório. A pasta padrão dos objetos e do inventário fica em `~/.bbf-private-library`. Use `--store /pasta/privada` para escolher outro disco. Mantenha essa pasta fora de repositórios e diretórios sincronizados que possam ser compartilhados.
 
