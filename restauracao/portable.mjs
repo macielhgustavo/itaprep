@@ -72,6 +72,9 @@ export function readStudyExport(value) {
     study.preferences=Array.isArray(input.preferences.startTimes)?plannerOptions(input.preferences,base):base;
   }
   study.drafts=pairs(input.drafts,value=>text(value,3000));
+  study.privateCourse=keyOk(input.privateCourse)?input.privateCourse:null;
+  study.lessonNotes=pairs(input.lessonNotes,row=>isObject(row)&&text(row.text,3000)&&Array.isArray(row.markers)&&row.markers.length<=100&&
+    row.markers.every(value=>integer(value,0,10000000)));
   study.doubts=pairs(input.doubts,value=>value===true);
   study.events=mergeEvents(input.events);
   study.guidedSession=guidedBackup(input.guidedSession);
@@ -112,6 +115,8 @@ export function mergeStudyExport(current,progress,incoming) {
     answers:{...imported.answers,...current.answers},
     cards:mergeCards(imported.cards,current.cards), playback, favorites:{...imported.favorites,...current.favorites},
     attempts:mergeRows(imported.attempts,current.attempts,row=>row.id??[row.question,row.date,row.choice].join(':')),
+    privateCourse:current.privateCourse??imported.privateCourse,
+    lessonNotes:{...imported.lessonNotes,...current.lessonNotes},
     drafts:{...imported.drafts,...current.drafts}, doubts:{...imported.doubts,...current.doubts},
     curriculumCards:mergeCards(imported.curriculumCards,current.curriculumCards??{}),
     guidedSession:(imported.guidedSession?.updatedAt??0)>(current.guidedSession?.updatedAt??0)?imported.guidedSession:current.guidedSession,

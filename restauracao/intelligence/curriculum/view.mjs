@@ -29,6 +29,15 @@ export function attachCurriculum({state,view,saveStudy,notify}) {
   const fromHash=()=>location.hash.slice(1).split('/').slice(1);
   const availability=()=>state.study.preferences?.minutes?.reduce((sum,min)=>sum+min,0)??150;
 
+  const localLessons=node=>state.data.groups.flatMap(group=>group.private?group.items:[]).filter(lesson=>lesson.curriculumNode===node.id);
+
+  function privateLinks(node) {
+    const found=localLessons(node);
+    return found.length?'<section class="curr-panel"><h2>Aulas da biblioteca privada</h2><ul class="curr-list">'+found.map(lesson=>
+      '<li><div><strong>'+esc(lesson.title)+'</strong><p>'+esc([lesson.course,lesson.teacher,lesson.duration].filter(Boolean).join(' · '))+'</p></div>'+
+      original(lesson.key,'Assistir aula')+'</li>').join('')+'</ul></section>':'';
+  }
+
   function findTopics() {
     return [...curriculum.nodes.values()].filter(node=>node.kind==='Assunto'&&(!subject||node.subject===subject)&&
       (!query||norm(node.name+' '+suit(node.subject)).includes(norm(query))||descendants(node.id).some(micro=>norm(micro.name).includes(norm(query)))));
@@ -45,7 +54,7 @@ export function attachCurriculum({state,view,saveStudy,notify}) {
 
   function mapView(profile) {
     const topics=findTopics();
-    const partial=topics.filter(node=>descendants(node.id).length).length;
+    const partial=topics.filter(node=>descendants(node.id).length||localLessons(node).length).length;
     return reviewQueue()+'<div class="curr-map-head"><label class="file-label">Buscar no currículo<input value="'+esc(query)+'" type="search" aria-label="Buscar no currículo" id="curr-search" placeholder="Ex.: função afim"></label>'+
       '<label class="file-label">Disciplina<select id="curr-subject" aria-label="Disciplina"><option value="">Todas</option>'+subjects.map(row=>'<option value="'+row.id+'" '+(subject===row.id?'selected':'')+'>'+esc(row.name)+'</option>').join('')+
       '</select></label></div><div id="curr-topics">'+topicList(topics,partial,profile)+'</div>';
@@ -55,11 +64,12 @@ export function attachCurriculum({state,view,saveStudy,notify}) {
     const filtered=topics.map(node=>{
       const children=descendants(node.id);
       const studied=children.filter(micro=>profile.get(micro.id)?.attempts).length;
+      const local=localLessons(node).length;
       const native=children.reduce((sum,micro)=>sum+micro.nativeRefs.length,0);
       const context=curriculum.nodes.get(curriculum.nodes.get(node.parent).parent).name;
       return '<li><div>'+disciplineLabel(suit(node.subject))+'<h3>'+esc(node.name)+'</h3><p>'+esc(context)+'</p></div>'+
-        '<span class="curr-state" data-ready="'+Boolean(children.length)+'">'+(native?native+' '+(native===1?'aula nativa':'aulas nativas'):children.length?'Trilha vinculada':'Cadastrado · aguardando conteúdo')+'</span>'+
-        (children.length?href('/assunto/'+node.id,studied?'Retomar assunto':'Abrir assunto'):'')+'</li>';
+        '<span class="curr-state" data-ready="'+Boolean(children.length||local)+'">'+(native?native+' '+(native===1?'aula nativa':'aulas nativas'):local?local+' na biblioteca privada':children.length?'Trilha vinculada':'Cadastrado · aguardando conteúdo')+'</span>'+
+        (children.length||local?href('/assunto/'+node.id,studied?'Retomar assunto':'Abrir assunto'):'')+'</li>';
     }).join('');
     return '<p class="curr-caption" role="status">'+topics.length+' assuntos · '+partial+' com trilha vinculada</p>'+(filtered?'<ul class="curr-list">'+filtered+'</ul>':'<p>Nenhum assunto encontrado.</p>');
   }
@@ -114,7 +124,7 @@ export function attachCurriculum({state,view,saveStudy,notify}) {
       node.lessonRefs.map(key=>original(key,'Ver aula vinculada')).join('')+'</div></section>'+
       '<aside class="curr-panel"><h2>Evidências de aprendizagem</h2><p><strong>'+esc(row.state)+'</strong></p><p>'+row.attempts+' tentativas nativas · '+node.questionRefs.length+' questões vinculadas no banco.</p>'+
       (related.length?'<h3>Pré-requisitos</h3><ul>'+related.map(([id,level])=>'<li>'+href('/habilidade/'+id,curriculum.nodes.get(id).name)+' <small>'+level+'</small></li>').join('')+'</ul>':'')+
-      '<p class="muted">A evidência de consistência exige aplicação direta e transferência sem ajuda, com uma nova resposta após pelo menos sete dias.</p></aside></div>';
+      '<p class="muted">A evidência de consistência exige aplicação direta e transferência sem ajuda, com uma nova resposta após pelo menos sete dias.</p></aside></div>'+privateLinks(node);
   }
 
   function renderLesson(lesson) {
@@ -161,7 +171,7 @@ export function attachCurriculum({state,view,saveStudy,notify}) {
     const node=curriculum.nodes.get(param);
     if(route==='assunto'&&node?.kind==='Assunto') {
       view.innerHTML=intro(node.name)+'<ul class="curr-list">'+descendants(node.id).map(micro=>'<li><div><h3>'+esc(micro.name)+'</h3><p>'+esc(profile.get(micro.id).state)+'</p></div>'+
-        href('/habilidade/'+micro.id,'Abrir habilidade',true)+'</li>').join('')+'</ul>';
+        href('/habilidade/'+micro.id,'Abrir habilidade',true)+'</li>').join('')+'</ul>'+privateLinks(node);
     } else if(route==='habilidade'&&node?.kind==='Microcompetência') view.innerHTML=skillPage(node,profile);
     else if(route==='aula'&&byLesson.has(param)) view.innerHTML=renderLesson(byLesson.get(param));
     else if(route==='pratica'&&registry.has(param)&&/^\d{1,10}$/.test(seed??'')&&Number(seed)<=0xffffffff) view.innerHTML=workspace(registry.get(param),Number(seed));
@@ -184,7 +194,7 @@ export function attachCurriculum({state,view,saveStudy,notify}) {
       if(queryState===query) return;
       queryState=query;
       const topics=findTopics();
-      view.querySelector('#curr-topics').innerHTML=topicList(topics,topics.filter(node=>descendants(node.id).length).length,evidenceProfile(state.study));
+      view.querySelector('#curr-topics').innerHTML=topicList(topics,topics.filter(node=>descendants(node.id).length||localLessons(node).length).length,evidenceProfile(state.study));
     }
     if(element.type==='range'&&element.closest('[data-curr-lab]')) {
       const panel=element.closest('[data-curr-lab]');

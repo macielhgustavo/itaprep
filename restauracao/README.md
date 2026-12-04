@@ -39,3 +39,5 @@ O ensaio automático de sete dias verifica a disponibilidade reduzida de um dia,
 Com os quatro arquivos autorizados em `restauracao/acervo/`, execute `node --test` e `node restauracao/scripts/package-release.mjs /caminho/para/uma-pasta-nova`. O script lista arquivos de execução definidos pelo service worker, valida os fragmentos e produz o pacote para a API Vercel com um manifesto SHA-1 e SHA-256. A saída contém o acervo e fica fora do Git. Gere primeiro um preview e compare os checksums antes de promover em produção. Preserve o alias anterior como referência de rollback. O comando de proteção da Vercel continua cancelando builds Git sem acervo.
 
 Currículo 2.0 — [esquema, inventário, algoritmos e backlog](intelligence/CURRICULUM.md).
+
+[Ingestão de conteúdo e biblioteca privada](CONTENT_INGESTION.md)

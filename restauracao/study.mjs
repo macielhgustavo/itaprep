@@ -17,7 +17,7 @@ export function monday(key) {
   return addDays(key, -((weekday + 6) % 7));
 }
 
-export const emptyStudy = () => ({ tasks: [], completed: {}, reviews: {}, answers: {}, attempts: [], cards: {}, favorites: {}, playback: {}, exams: [], activeExam: null, preferences: null, focus: null, drafts: {}, doubts: {}, agendaHistory: null, events: [], memoryItems: {}, retention: .9, engineSession: null, engineGoal: null, guidedSession: null, curriculumCards: {} });
+export const emptyStudy = () => ({ tasks: [], completed: {}, reviews: {}, answers: {}, attempts: [], cards: {}, favorites: {}, playback: {}, exams: [], activeExam: null, preferences: null, focus: null, drafts: {}, doubts: {}, agendaHistory: null, events: [], memoryItems: {}, retention: .9, engineSession: null, engineGoal: null, guidedSession: null, curriculumCards: {}, lessonNotes: {}, privateCourse: null });
 
 export function validateTask(input) {
   const title = String(input.title || '').trim();

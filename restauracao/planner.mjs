@@ -71,6 +71,7 @@ export function weekCapacity(tasks, preferences, week, today) {
 }
 
 function lessonMinutes(lesson) {
+  if(lesson.private&&lesson.durationSeconds>0) return Math.max(5,Math.ceil(lesson.durationSeconds/60));
   const duration=String(lesson.duration);
   const hours=Number(duration.match(/(\d+)\s*h/i)?.[1]??0);
   const minutes=Number(duration.match(/(\d+)\s*min/i)?.[1]??0);
@@ -120,11 +121,19 @@ export function buildWeeklyPlan({study, progress, groups, questions, week, date,
   for (const item of [...rankedByEngine,...recommend(groups,questions,study,date)]) {
     if (!ranked.has(item.group.id)) ranked.set(item.group.id,item);
   }
+  const personal=groups.filter(group=>group.private);
+  for(const group of personal) {
+    const seen=new Set(group.items.flatMap(lesson=>lesson.lessonRefs??[]));
+    const linked=questions.filter(question=>seen.has(question.aula));
+    questionByGroup.set(group.id,linked);
+    ranked.set(group.id,{group,level:2,reason:'Aula aprovada na biblioteca privada, com duração medida.'});
+  }
   const subjects=[...new Set(groups.filter(group=>questionByGroup.has(group.id)).map(group=>group.section))];
   const weighted=subjects.filter(subject=>preferences.priorities?.includes(subject) ||
     (['ITA','IME','ITA / IME'].includes(preferences.goal)&&['Matemática','Física'].includes(subject)));
   const tracks=preferences.startTimes?[...subjects,...weighted]:subjects;
-  const modules=tracks.map(subject=>[...ranked.values()].filter(item=>item.group.section===subject));
+  const modules=tracks.map(subject=>[...ranked.values()].filter(item=>item.group.section===subject)
+    .sort((a,b)=>Number(b.group.id===study.privateCourse)-Number(a.group.id===study.privateCourse)));
   const cursors=tracks.map(()=>0);
   const upcoming=tasks.filter(task=>task.date>=date);
   const usedLessons=new Set(upcoming.filter(task=>task.lesson && task.kind==='Aula').map(task=>task.lesson));
@@ -175,7 +184,7 @@ export function buildWeeklyPlan({study, progress, groups, questions, week, date,
         const item=list[position];
         const {group}=item;
         const lessons=group.items.filter(row=>!progress[row.key] && !study.completed[row.key] && !usedLessons.has(row.key));
-        const lesson=lessons.sort((a,b)=>lessonStage(a)-lessonStage(b))[0];
+        const lesson=group.private?lessons[0]:lessons.sort((a,b)=>lessonStage(a)-lessonStage(b))[0];
         if (lesson && lessonMinutes(lesson)<=minutes && (!examPrep||lessonStage(lesson)<3)) {
           const time=lessonMinutes(lesson);
           usedLessons.add(lesson.key);
@@ -183,7 +192,7 @@ export function buildWeeklyPlan({study, progress, groups, questions, week, date,
           minutes-=time;
           placed=true;
         }
-        if (minutes>=5) {
+        if (minutes>=5&&(!group.private||placed)) {
           const time=Math.min(minutes,preferences.blockMinutes??(minutes>=45?35:minutes));
           if (practice(day,time,item,lesson??group.items.find(row=>row.key===item.lesson))) {
             minutes-=time;

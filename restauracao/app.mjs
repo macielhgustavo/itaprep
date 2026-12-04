@@ -20,6 +20,10 @@ import { appendEvent, event as learningEvent } from './intelligence/persistence/
 import { dueCard, isFsrsCard, reviewCard } from './intelligence/memory/fsrs.mjs';
 
 let published={source:null,data:{groups:[],documents:[]},questions:[]};
+let privateLibrary={groups:[],documents:[]};
+function withPrivate(data) {
+  return {groups:[...privateLibrary.groups,...data.groups],documents:[...privateLibrary.documents,...data.documents]};
+}
 
 const sections = {
   curriculo:['Currículo','book'], guiado:['Estudo guiado','play'], estudo:['Sessão de estudo','play'], inicio:['Visão geral','home'], cronograma:['Cronograma','calendar'], revisoes:['Revisões','review'],
@@ -110,7 +114,7 @@ async function importFiles(files) {
     media:items.get('referencias-media.json') ?? source.media };
   const hasCatalog = items.has('acervo-bbf.json') || ['modulos.json','aulas-por-modulo.json','apostilas.json','referencias-media.json'].some(name=>items.has(name));
   const localSource=hasCatalog?next:workspace?.source;
-  const data = mergedCatalog(published.data, localSource);
+  const data = withPrivate(mergedCatalog(published.data, localSource));
   let questions = workspace?.questions || [];
   const inputs = [...items.values()].filter(value => Array.isArray(value?.questoes));
   if (inputs.length) {
@@ -189,9 +193,10 @@ function filterCatalog() {
     return;
   }
   const groups = state.data.groups.filter(group => normalize(group.title+' '+group.section).includes(query) ||
-    group.items.some(item=>normalize(item.title).includes(query)));
+    group.items.some(item=>normalize([item.title,item.course,item.teacher,item.exam,item.libraryTopic].filter(Boolean).join(' ')).includes(query)));
   results.innerHTML = groups.length ? [...new Set(groups.map(group=>group.section))].map(section=>'<section class="category library-section" data-subject="'+discipline(section)[0]+'"><h2>'+disciplineLabel(section)+'</h2><div class="grid">'+
-    groups.filter(group=>group.section===section).map(group=>'<button class="module-card" data-module="'+mark(group.id)+'"><span class="symbol">'+icon(discipline(section)[1])+'</span><strong>'+mark(group.title)+'</strong><small>'+group.items.filter(item=>state.progress[item.key]).length+' / '+group.items.length+' aulas concluídas</small></button>').join('')+'</div></section>').join('')
+    groups.filter(group=>group.section===section).map(group=>'<button class="module-card" data-module="'+mark(group.id)+'"><span class="symbol">'+icon(discipline(section)[1])+'</span><strong>'+mark(group.title)+'</strong><small>'+group.items.filter(item=>state.progress[item.key]).length+' / '+group.items.length+' aulas concluídas'+
+    (group.private?' · '+studyTime(Math.ceil(group.items.reduce((sum,item)=>sum+item.durationSeconds,0)/60))+' · Biblioteca privada':'')+'</small></button>').join('')+'</div></section>').join('')
     : '<p>Nenhum módulo neste recorte.</p>';
 }
 
@@ -251,6 +256,19 @@ async function finishGuidedLesson(lesson,update) {
   });
 }
 
+function privatePlayer(lesson) {
+  const saved=state.study.lessonNotes?.[lesson.key];
+  return '<div class="actions" aria-label="Controles de reprodução"><button data-video-jump="-10">Voltar 10 s</button><button data-video-jump="10">Avançar 10 s</button>'+
+    '<label>Velocidade <select id="private-speed" aria-label="Velocidade de reprodução">'+[.75,1,1.25,1.5,1.75,2].map(rate=>'<option '+(rate===1?'selected':'')+'>'+rate+'</option>').join('')+
+    '</select></label><button data-private-marker>Marcar este instante</button></div>'+
+    '<details class="result-details"><summary>Anotações e marcadores</summary><label class="file-label">Anotações da aula<textarea rows="4" maxlength="3000" data-private-note>'+mark(saved?.text)+'</textarea></label>'+
+    '<div class="actions" id="private-markers">'+privateMarkers(saved)+'</div></details>';
+}
+
+function privateMarkers(saved) {
+  return (saved?.markers??[]).map(second=>'<button data-video-marker="'+second+'">Ir a '+formatSeconds(second)+'</button>').join('');
+}
+
 async function showLesson() {
   const group = currentGroup();
   const lesson = currentLesson();
@@ -258,20 +276,24 @@ async function showLesson() {
   const local = lesson ? await entry('videos',lesson.key) : null;
   if (visit !== renderVersion) return;
   if(lesson) saveStudy(study=>trackLessonStart(study,lesson)).catch(error=>notify(error.message));
-  const related=state.data.documents.flatMap(row=>row.items).filter(item=>normalize(item.title).includes(normalize(group.title))).slice(0,5);
+  const related=lesson?.materials??state.data.documents.flatMap(row=>row.items).filter(item=>normalize(item.title).includes(normalize(group.title))).slice(0,5);
   const display=lesson?lessonVideo(lesson,local):'';
   if (local) state.mediaUrl = URL.createObjectURL(local);
   const body = lesson ? '<p class="eyebrow">'+disciplineLabel(group.section)+'<span>'+mark(group.title)+'</span></p><h2>'+mark(lesson.title)+'</h2><p class="lesson-meta muted">'+mark(lesson.duration)+'</p>'+display+
     (!local&&!lesson.hosted&&lesson.video?'<p class="muted video-note">A reprodução segue o acesso concedido no Google Drive. Vincule um vídeo local autorizado para retomar pelo tempo salvo.</p>':'')+
     '<div class="actions">'+(lesson.video ? link(lesson.video.replace(/\/preview$/,'/view'),'Abrir no Drive') : '')+(lesson.source ? link(lesson.source,'Abrir no BBF') : '')+
     '<button data-done aria-pressed="'+Boolean(state.progress[lesson.key])+'">'+(state.progress[lesson.key]?'Concluída':'Marcar como concluída')+'</button></div>'+
-    '<label class="file-label">Vincular vídeo desta aula <input id="video-file" type="file" accept="video/mp4,video/webm,.mp4,.webm"></label>'+
+    (lesson.private?privatePlayer(lesson):'<label class="file-label">Vincular vídeo desta aula <input id="video-file" type="file" accept="video/mp4,video/webm,.mp4,.webm"></label>')+
     (lesson.filename?'<p class="muted">Arquivo original · '+mark(lesson.filename)+'</p>':'')+
     (related.length?'<details class="result-details"><summary>Materiais do assunto</summary><ul class="document-list">'+related.map(item=>'<li>'+documentLink(item)+'</li>').join('')+'</ul></details>':'')+
     '<section id="questions"></section>' : '';
-  view.innerHTML = '<div class="actions"><button data-catalog>Voltar aos módulos</button>'+link(group.href,'Abrir módulo original')+'</div>'+
+  const index=group.items.findIndex(item=>item.key===lesson?.key);
+  const neighbors=[['Anterior',group.items[index-1]],['Próxima',group.items[index+1]]].filter(([,item])=>item);
+  view.innerHTML = '<div class="actions"><button data-catalog>Voltar aos módulos</button>'+(group.private?neighbors.map(([label,item])=>
+    '<button data-lesson="'+mark(item.key)+'">'+label+'</button>').join('')+
+    '<button data-private-priority aria-pressed="'+(state.study.privateCourse===group.id)+'">'+(state.study.privateCourse===group.id?'Curso priorizado':'Priorizar curso no cronograma')+'</button>':link(group.href,'Abrir módulo original'))+'</div>'+
     '<div class="split"><article class="panel padded">'+body+'</article><aside class="panel padded"><h2>Aulas do módulo</h2><ol class="lesson-list">'+
-    group.items.map(item=>'<li><button data-lesson="'+mark(item.key)+'" aria-current="'+(item.key===lesson?.key?'page':'false')+'">'+mark(item.position)+' · '+mark(item.title)+'</button></li>').join('')+'</ol></aside></div>';
+    group.items.map(item=>'<li><button data-lesson="'+mark(item.key)+'" aria-current="'+(item.key===lesson?.key?'page':'false')+'">'+(item.position===9999?'':mark(item.position)+' · ')+mark(item.title)+'</button></li>').join('')+'</ol></aside></div>';
   if (state.mediaUrl || lesson?.hosted) {
     const video=view.querySelector('#local-video');
     attachPlayback(lesson,video);
@@ -304,7 +326,7 @@ function feedback(question, chosen) {
 }
 
 function showQuestions(lesson) {
-  const questions=state.questions.filter(item=>item.aula===lesson.key);
+  const questions=state.questions.filter(item=>item.aula===lesson.key||lesson.lessonRefs?.includes(item.aula));
   const section=view.querySelector('#questions');
   section.innerHTML = '<h3>Questões desta aula</h3>'+
     (questions.length ? questionCards(questions) : '<p>Importe questões ou adicione uma questão a esta aula.</p>')+
@@ -840,6 +862,30 @@ document.addEventListener('click',safe(async event=>{
     await saveStudy({...state.study,reviews});
     await render();
     notify(item.done?'Revisão reaberta.':'Revisão concluída.');
+  } else if (button.hasAttribute('data-private-priority')) {
+    const group=currentGroup();
+    if(!group?.private) return;
+    const next=await saveStudy(study=>({...study,privateCourse:study.privateCourse===group.id?null:group.id}));
+    button.setAttribute('aria-pressed',String(next.privateCourse===group.id));
+    button.textContent=next.privateCourse===group.id?'Curso priorizado':'Priorizar curso no cronograma';
+  } else if (button.dataset.videoJump||button.dataset.videoMarker) {
+    const video=view.querySelector('#local-video');
+    if(video&&Number.isFinite(video.duration)) video.currentTime=Math.max(0,Math.min(video.duration,button.dataset.videoMarker?
+      Number(button.dataset.videoMarker):video.currentTime+Number(button.dataset.videoJump)));
+  } else if (button.hasAttribute('data-private-marker')) {
+    const lesson=currentLesson();
+    const video=view.querySelector('#local-video');
+    if(!lesson?.private||!video||video.readyState<1) return;
+    const second=Math.floor(video.currentTime);
+    const result=await saveStudy(study=>{
+      const prior=study.lessonNotes?.[lesson.key];
+      const markers=[...new Set([...(prior?.markers??[]),second])].sort((a,b)=>a-b);
+      if(markers.length>100) throw Error('Limite de 100 marcadores por aula.');
+      return {...study,lessonNotes:{...study.lessonNotes,[lesson.key]:{text:prior?.text??'',markers}}};
+    });
+    const markers=view.querySelector('#private-markers');
+    if(markers) markers.innerHTML=privateMarkers(result.lessonNotes[lesson.key]);
+    notify('Marcador salvo neste dispositivo.');
   } else if (button.dataset.openLesson) {
     openLesson(button.dataset.openLesson);
   } else if (button.dataset.module) {
@@ -914,6 +960,18 @@ view.addEventListener('change',safe(async event=>{
   if(event.target.hasAttribute('data-draft')) {
     const id=event.target.dataset.draft;
     await saveStudy(study=>({...study,drafts:{...study.drafts,[id]:event.target.value.slice(0,3000)}}));
+    return;
+  }
+  if(event.target.id==='private-speed') {
+    const video=view.querySelector('#local-video');
+    if(video) video.playbackRate=Number(event.target.value);
+    return;
+  }
+  if(event.target.hasAttribute('data-private-note')) {
+    const lesson=currentLesson();
+    const text=event.target.value.slice(0,3000);
+    if(lesson?.private) await saveStudy(study=>({...study,lessonNotes:{...study.lessonNotes,[lesson.key]:{
+      markers:study.lessonNotes?.[lesson.key]?.markers??[],text}}}));
     return;
   }
   if (event.target.id!=='video-file') return;
@@ -1054,7 +1112,16 @@ async function start() {
   const workspace=await entry('data','workspace');
   try { published=await loadPublished(); }
   catch (error) { notify(error.message); }
-  state.data=mergedCatalog(published.data,workspace?.source);
+  if(location.hostname==='127.0.0.1') {
+    try {
+      const response=await fetch('/__bbf/catalog',{cache:'no-store'});
+      if(response.ok&&response.headers.get('Content-Type')?.includes('application/json')) {
+        const library=await response.json();
+        if(library.version===1&&Array.isArray(library.groups)&&Array.isArray(library.documents)) privateLibrary=library;
+      }
+    } catch { /* Use the original catalog when the private server is absent. */ }
+  }
+  state.data=withPrivate(mergedCatalog(published.data,workspace?.source));
   state.questions=mergedQuestions(published.questions,workspace?.questions||[]);
   state.progress=(await entry('data','progress'))||{};
   state.study={...emptyStudy(),...await entry('data','study')};

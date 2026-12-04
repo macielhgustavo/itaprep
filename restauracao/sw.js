@@ -1,4 +1,4 @@
-const name='bbf-intelligence-2';
+const name='bbf-intelligence-2-library';
 const assets=new Set([
   '/',
   '/acervo.mjs',
