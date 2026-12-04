@@ -1,3 +1,4 @@
+import { lessons as nativeLessons } from '../curriculum/content.mjs';
 import { byTime } from '../../calendar.mjs';
 import { disciplineLabel } from '../../design.mjs';
 import { choices } from '../../extras.mjs';
@@ -104,6 +105,7 @@ export function attachGuided({state,view,render,notify,saveStudy,completeLesson,
     const grouped=meta.get(step.content);
     const question=state.questions.find(item=>item.id===step.content);
     const note=curatedSkills.find(skill=>skill.id===step.skill);
+    const native=nativeLessons.find(item=>item.skill===note?.id);
     const topic=grouped?.group.section??(question?metadata(question,meta).subject:'');
     const lesson=grouped?.lesson;
     const body=step.kind!=='theory'?practice(step,question,answered):!lesson?
@@ -111,7 +113,8 @@ export function attachGuided({state,view,render,notify,saveStudy,completeLesson,
       '<h2>'+esc(note?.name??lesson.title)+'</h2>'+
       (note?'<p>'+mathText(note.concept)+'</p><div class="guide-example"><h3>Exemplo resolvido</h3><p>'+mathText(note.example)+'</p></div>':'')+
       '<details class="guide-video" '+(!note?'open':'')+'><summary>'+esc(note?'Abrir aula vinculada':'Assistir à aula')+'</summary><div data-guide-player></div></details>'+
-      '<div class="actions">'+button('Concluir teoria e avançar','next',true)+button('Pular etapa','skip')+'</div>';
+      '<div class="actions">'+button('Concluir teoria e avançar','next',true)+button('Pular etapa','skip')+
+      (native?'<a class="button" href="#curriculo/aula/'+native.id+'">Aula interativa</a>':'')+'</div>';
     view.innerHTML=heading(esc(plan.reason),true)+'<div class="guide-progress"><span>Etapa '+(plan.position+1)+' de '+plan.steps.length+'</span>'+
       '<progress max="'+plan.steps.length+'" value="'+plan.position+'" aria-label="Progresso da sessão"></progress>'+
       '<span>'+plan.steps.reduce((n,item)=>n+item.minutes,0)+' min estimados</span></div>'+

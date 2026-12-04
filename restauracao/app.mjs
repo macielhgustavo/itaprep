@@ -1,3 +1,4 @@
+import { attachCurriculum } from './intelligence/curriculum/view.mjs';
 import { attachGuided } from './intelligence/guided/view.mjs';
 import { studyTime } from './planner.mjs';
 import { schedule } from './planner-view.mjs';
@@ -21,7 +22,7 @@ import { dueCard, isFsrsCard, reviewCard } from './intelligence/memory/fsrs.mjs'
 let published={source:null,data:{groups:[],documents:[]},questions:[]};
 
 const sections = {
-  guiado:['Estudo guiado','play'], estudo:['Sessão de estudo','play'], inicio:['Visão geral','home'], cronograma:['Cronograma','calendar'], revisoes:['Revisões','review'],
+  curriculo:['Currículo','book'], guiado:['Estudo guiado','play'], estudo:['Sessão de estudo','play'], inicio:['Visão geral','home'], cronograma:['Cronograma','calendar'], revisoes:['Revisões','review'],
   inteligencia:['Inteligência','bulb'], aulas:['Aulas','play'], questoes:['Questões','questions'], apostilas:['Apostilas','book'],
   desempenho:['Desempenho','chart'], simulados:['Simulados','clock'], importar:['Meu acervo','upload'],
 };
@@ -29,7 +30,7 @@ const nav = document.querySelector('#nav');
 const dialog = document.querySelector('#task-dialog');
 const menu = document.querySelector('#menu');
 for (const placeholder of document.querySelectorAll('[data-symbol]')) placeholder.innerHTML = icon(placeholder.dataset.symbol);
-nav.innerHTML = [['Estudo','inicio','guiado','inteligencia','cronograma','revisoes','simulados','desempenho'],['Biblioteca','aulas','questoes','apostilas','importar']]
+nav.innerHTML = [['Estudo','inicio','guiado','curriculo','inteligencia','cronograma','revisoes','simulados','desempenho'],['Biblioteca','aulas','questoes','apostilas','importar']]
   .map(([name,...items])=>`<div class="nav-group"><span>${name}</span>${items.map(route=>`<a href="#${route}">${icon(sections[route][1])}<span>${sections[route][0]}</span></a>`).join('')}</div>`).join('');
 
 
@@ -512,6 +513,7 @@ try {
   if(typeof preferences.subject==='string') state.calendarSubject=preferences.subject;
   if(typeof preferences.kind==='string') state.calendarKind=preferences.kind;
 } catch {}
+const curricula=attachCurriculum({state,view,saveStudy,notify});
 const guided=attachGuided({state,view,render,notify,saveStudy,completeLesson:finishGuidedLesson,loadVideo:loadGuidedVideo});
 const intelligence=attachIntelligence({state,view,notify,saveStudy});
 const planner=attachPlanner({state,view,dialog,render,notify,saveStudy,selectScheduleDay});
@@ -642,6 +644,7 @@ async function render() {
   }
   document.querySelector('#breadcrumb').textContent=sections[state.area][0];
   view.setAttribute('aria-busy','false');
+  if (state.area==='curriculo') return curricula.show();
   if (state.area==='guiado') return guided.show();
   if (state.area==='inteligencia') return intelligence.show();
   if (state.area==='importar') return showImports();

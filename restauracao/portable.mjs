@@ -1,3 +1,4 @@
+import { families as curriculumFamilies } from './intelligence/curriculum/practice.mjs';
 import { mergeEvents } from './intelligence/persistence/events.mjs';
 import { isFsrsCard, validRetention } from './intelligence/memory/fsrs.mjs';
 import { objectiveOf } from './intelligence/assessment/objectives.mjs';
@@ -59,6 +60,10 @@ export function readStudyExport(value) {
   study.cards=pairs(input.cards,row=>isObject(row)&&dateOk(row.due)&&integer(row.interval,1,365)&&integer(row.repetitions,0,10000)&&integer(row.lapses,0,10000)&&row.ease>=1.3&&row.ease<=3.2);
   study.playback=pairs(input.playback,row=>isObject(row)&&typeof row.updated==='number'&&Number.isFinite(row.updated)&&typeof row.seconds==='number'&&row.seconds>=0);
   study.exams=values(input.exams,row=>isObject(row)&&keyOk(row.id)&&dateOk(row.date)&&Array.isArray(row.ids)&&row.ids.length>=1&&row.ids.length<=50&&row.ids.every(keyOk)&&isObject(row.picks)&&Object.values(row.picks).every(pick=>integer(pick,0,5))&&integer(row.seconds,0,10800));
+  const families=new Set(curriculumFamilies.map(item=>item.id));
+  study.curriculumCards=Object.fromEntries(Object.entries(pairs(input.curriculumCards,card=>
+    isObject(card)&&dateOk(card.due)&&integer(card.interval,1,365)&&integer(card.repetitions,0,10000)&&integer(card.lapses,0,10000)&&
+    integer(card.seed,0,0xffffffff)&&(!card.algorithm||isFsrsCard(card)))).filter(([key])=>families.has(key)));
   for(const card of Object.values(study.cards)) {
     if (card.algorithm && !isFsrsCard(card)) { delete card.algorithm; delete card.fsrs; delete card.dueAt; }
   }
@@ -108,6 +113,7 @@ export function mergeStudyExport(current,progress,incoming) {
     cards:mergeCards(imported.cards,current.cards), playback, favorites:{...imported.favorites,...current.favorites},
     attempts:mergeRows(imported.attempts,current.attempts,row=>row.id??[row.question,row.date,row.choice].join(':')),
     drafts:{...imported.drafts,...current.drafts}, doubts:{...imported.doubts,...current.doubts},
+    curriculumCards:mergeCards(imported.curriculumCards,current.curriculumCards??{}),
     guidedSession:(imported.guidedSession?.updatedAt??0)>(current.guidedSession?.updatedAt??0)?imported.guidedSession:current.guidedSession,
     events:mergeEvents(imported.events,current.events), memoryItems:{...imported.memoryItems,...current.memoryItems},
     retention:current.retention!==.9?current.retention:imported.retention, engineGoal:current.engineGoal??imported.engineGoal,

@@ -1,4 +1,4 @@
-const name='bbf-intelligence-1-1';
+const name='bbf-intelligence-2';
 const assets=new Set([
   '/',
   '/acervo.mjs',
@@ -10,6 +10,7 @@ const assets=new Set([
   '/assets/geist-latin.woff2',
   '/calendar.mjs',
   '/design.mjs',
+  '/curriculum.css',
   '/desk.mjs',
   '/extras.mjs',
   '/guided.css',
@@ -20,6 +21,11 @@ const assets=new Set([
   '/intelligence/core/config.mjs',
   '/intelligence/core/engine.mjs',
   '/intelligence/core/provider.mjs',
+  '/intelligence/curriculum/content.mjs',
+  '/intelligence/curriculum/graph.mjs',
+  '/intelligence/curriculum/labs.mjs',
+  '/intelligence/curriculum/practice.mjs',
+  '/intelligence/curriculum/view.mjs',
   '/intelligence/diagnostic/probe.mjs',
   '/intelligence/forecasting/scenarios.mjs',
   '/intelligence/guided/session.mjs',
