@@ -47,3 +47,10 @@ A capacidade do lote real depende do tamanho dos arquivos. A cota local da centr
 O comando npm test na raiz executa as regressões e os testes da central. Os testes novos criam MP4 com FFmpeg, usam um armazenamento controlado e verificam autenticação e expiração, bloqueio de origem divergente, retomada após reiniciar a API, deduplicação, classificação, leitura por intervalo, associação de PDF e inclusão no cronograma. O comando npm run build em restauracao valida os fragmentos e compila o painel. A validação com o armazenamento da Vercel depende de um bucket privado ativo.
 
 Na homologação, os 61 testes automatizados passaram. Um teste em Chromium com viewport móvel e a mesma política CSP da produção enviou um MP4 próprio em duas partes. O teste pausou a transferência, recarregou a página, selecionou o mesmo arquivo e confirmou que só a parte pendente foi enviada. O player reproduziu a aula pelo vínculo curricular. Após sair da biblioteca, o endpoint de mídia devolveu 401. No Chromium, as operações do provedor usaram armazenamento controlado para o teste.
+
+### Validação de produção em 5 de dezembro de 2026
+
+- [Central publicada](https://bbf-recuperacao.vercel.app/content-admin.html), build `3d2e337`, deploy `dpl_AgjBrMRRD4KPGzPui7g6VtGXd2G6`. A versão estável anterior `dpl_22ykbViqnwmRgkR14YPwn9uj3jHt` está disponível para rollback.
+- Transferência real de um MP4 próprio de 3.121 bytes para o Vercel Blob privado, com token de upload restrito ao objeto. O servidor conferiu o SHA-256, disponibilizou a aula no assunto Trigonometria, devolveu os bytes completos e o intervalo solicitado com HTTP 206. Sem sessão, o mesmo vídeo devolveu 401. A demonstração foi ocultada do catálogo após a validação.
+- Armazenamento criado no plano Hobby da conta existente. As credenciais da biblioteca estão no ambiente de produção. A chave de acesso está no painel de variáveis do projeto, sob BBF_CONTENT_ACCESS_KEY.
+- O visualizador do Telegram Web não disponibilizou à sessão de trabalho um arquivo concluído da aula 66. O primeiro material do Teorema Militar ainda depende de um arquivo autorizado do produtor ou de uma exportação oficial.

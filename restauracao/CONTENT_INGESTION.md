@@ -1,5 +1,7 @@
 # Biblioteca privada do BBF · ingestão local 1.0
 
+Para importar pela versão publicada, use **Meu acervo → Central de importação**. A central online funciona no navegador com arquivos autorizados ou uma pasta exportada pelo Telegram Desktop. [Guia do Content Engine 2.0](CONTENT_ENGINE_V2.md)
+
 O importador lê exportações oficiais do Telegram Desktop, arquivos e pastas locais. O piloto do Teorema Militar também pode ser sincronizado pelo cliente da API do Telegram. O acervo em disco fica sob o controle do estudante. O deploy público da Vercel contém os recursos da aplicação e o acervo autorizado que já fazia parte do BBF. Os dados, objetos de mídia e estados de importação da biblioteca privada ficam no computador.
 
 ## Sincronização automática do piloto
