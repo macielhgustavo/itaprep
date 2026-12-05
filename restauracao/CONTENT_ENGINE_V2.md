@@ -53,4 +53,10 @@ Na homologação, os 61 testes automatizados passaram. Um teste em Chromium com 
 - [Central publicada](https://bbf-recuperacao.vercel.app/content-admin.html), build `3d2e337`, deploy `dpl_AgjBrMRRD4KPGzPui7g6VtGXd2G6`. A versão estável anterior `dpl_22ykbViqnwmRgkR14YPwn9uj3jHt` está disponível para rollback.
 - Transferência real de um MP4 próprio de 3.121 bytes para o Vercel Blob privado, com token de upload restrito ao objeto. O servidor conferiu o SHA-256, disponibilizou a aula no assunto Trigonometria, devolveu os bytes completos e o intervalo solicitado com HTTP 206. Sem sessão, o mesmo vídeo devolveu 401. A demonstração foi ocultada do catálogo após a validação.
 - Armazenamento criado no plano Hobby da conta existente. As credenciais da biblioteca estão no ambiente de produção. A chave de acesso está no painel de variáveis do projeto, sob BBF_CONTENT_ACCESS_KEY.
-- O visualizador do Telegram Web não disponibilizou à sessão de trabalho um arquivo concluído da aula 66. O primeiro material do Teorema Militar ainda depende de um arquivo autorizado do produtor ou de uma exportação oficial.
+- Na primeira validação, o botão do visualizador do Telegram Web não disponibilizou um arquivo concluído à sessão de trabalho.
+
+### Primeira importação real do Full EsPCEx
+
+O comando **Download** no menu da miniatura da mensagem do Telegram Web disponibilizou os arquivos integrais das aulas 66, 67 e 68. Os três vídeos foram importados em produção no acervo privado, sob **Full EsPCEx · Teorema Militar**, com vínculo ao assunto de Trigonometria. São 208.736.773 bytes e aproximadamente 52 minutos e 35 segundos de vídeo. A aplicação conferiu SHA-256, duração e entrega por intervalo para os três materiais.
+
+O índice da fila ultrapassou o limiar de compressão durante a primeira reserva. A leitura comprimida retornava um ETag diferente do objeto armazenado, impedindo gravações condicionais. A correção `012385c` lê o índice com `Accept-Encoding: identity` e mantém a proteção contra sobrescritas concorrentes. O deploy de produção dessa versão é `dpl_HCr2fxKi3GwKNQGqQVeiNG1cFJfm`.
