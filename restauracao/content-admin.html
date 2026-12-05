@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Central de importação · BBF</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/studio.css">
+<link rel="stylesheet" href="/content-admin.css">
+<script type="module" src="/content-admin.js"></script>
+</head>
+<body class="content-admin">
+<a class="skip-link" href="#main">Pular para a central</a>
+<header class="content-bar"><a href="/#importar" class="content-return">← Meu acervo</a><a href="/#aulas">Abrir aulas</a></header>
+<main id="main">
+  <div class="page-head"><div><div class="date-kicker">Biblioteca privada</div><h1>Central de importação</h1><p>Envie vídeos e apostilas autorizados para usar no BBF.</p></div><button id="logout" hidden>Sair da biblioteca</button></div>
+  <p id="notice" class="status" role="status" aria-live="polite">Verificando acesso…</p>
+  <form id="login" class="content-box login-box" hidden>
+    <h2>Entre na biblioteca</h2>
+    <label for="access-key">Chave de acesso</label>
+    <input id="access-key" type="password" autocomplete="current-password" required maxlength="200">
+    <button class="primary">Entrar</button>
+  </form>
+  <div id="workspace" hidden>
+    <section class="content-box">
+      <h2>Adicionar materiais</h2>
+      <p>Escolha arquivos do produtor ou uma exportação JSON de uma conversa no Telegram Desktop.</p>
+      <form id="import-form">
+        <div class="source-buttons">
+          <label class="file-label">Arquivos locais<input id="files" type="file" accept=".mp4,.webm,.pdf" multiple></label>
+          <label class="file-label">Pasta da exportação<input id="folder" type="file" webkitdirectory multiple></label>
+        </div>
+        <p id="selection" aria-live="polite"></p>
+        <div class="fields">
+          <label>Curso<input name="course" maxlength="140" placeholder="Detectar pelo nome ou exportação"></label>
+          <label>Professor<input name="teacher" maxlength="140" placeholder="Detectar quando identificado"></label>
+          <label>Módulo<input name="module" maxlength="140" placeholder="Detectar pelo conteúdo"></label>
+          <label>Assunto<select name="node" id="node"><option value="">Sugerir automaticamente</option></select></label>
+          <label>Permissão de uso<select name="permission" required><option value="">Selecione a permissão</option><option value="titular">Autorização do titular</option><option value="proprio">Material próprio</option><option value="licenca-livre">Licença livre aplicável</option></select></label>
+        </div>
+        <div class="actions"><button id="send" class="primary">Enviar materiais</button><button id="pause" type="button" hidden>Pausar</button></div>
+      </form>
+    </section>
+    <section class="content-box" aria-labelledby="queue-label">
+      <div class="content-heading"><h2 id="queue-label">Fila de importação</h2><button id="refresh" class="compact">Atualizar</button></div>
+      <p id="usage"></p>
+      <div id="queue"></div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

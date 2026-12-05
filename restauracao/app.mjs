@@ -21,6 +21,7 @@ import { dueCard, isFsrsCard, reviewCard } from './intelligence/memory/fsrs.mjs'
 
 let published={source:null,data:{groups:[],documents:[]},questions:[]};
 let privateLibrary={groups:[],documents:[]};
+let onlineImport=false;
 function withPrivate(data) {
   return {groups:[...privateLibrary.groups,...data.groups],documents:[...privateLibrary.documents,...data.documents]};
 }
@@ -135,6 +136,7 @@ async function importFiles(files) {
 
 function showImports() {
   view.replaceChildren(document.querySelector('#imports').content.cloneNode(true));
+  view.querySelector('#online-import').hidden=!onlineImport;
   view.querySelector('#import-files').addEventListener('change',safe(async event => {
     await importFiles(event.target.files);
   }));
@@ -1112,10 +1114,15 @@ async function start() {
   const workspace=await entry('data','workspace');
   try { published=await loadPublished(); }
   catch (error) { notify(error.message); }
-  if(location.hostname==='127.0.0.1') {
+  {
+    const local=location.hostname==='127.0.0.1'||location.hostname==='localhost';
     try {
-      const response=await fetch('/__bbf/catalog',{cache:'no-store'});
-      if(response.ok&&response.headers.get('Content-Type')?.includes('application/json')) {
+      const read=path=>fetch(path,{cache:'no-store',signal:AbortSignal.timeout(3500)});
+      let response=await read('/api/content?action=catalog');
+      onlineImport=[200,401,503].includes(response.status)&&Boolean(response.headers.get('Content-Type')?.includes('application/json'));
+      if(local&&!onlineImport) response=await read('/__bbf/catalog');
+      const json=response.headers.get('Content-Type')?.includes('application/json');
+      if(response.ok&&json) {
         const library=await response.json();
         if(library.version===1&&Array.isArray(library.groups)&&Array.isArray(library.documents)) privateLibrary=library;
       }

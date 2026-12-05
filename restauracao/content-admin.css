@@ -1,0 +1,31 @@
+.content-admin { min-height:100vh; }
+.content-admin main { max-width:1050px; }
+.content-admin .content-bar { display:flex; align-items:center; justify-content:space-between; padding:.9rem max(1rem,calc((100% - 963px)/2)); min-height:3.6rem; border-bottom:1px solid var(--line); background:var(--surface); }
+.content-bar a { color:var(--muted); font-size:.87rem; font-weight:650; text-decoration:none; }
+.content-bar a:hover { color:var(--accent-deep); }
+.content-box { border:1px solid var(--line); padding:clamp(1rem,3vw,1.45rem); border-radius:.5rem; background:var(--surface); }
+.content-box + .content-box { margin-top:1.25rem; }
+.content-box h2 + p { margin:.4rem 0 1rem; }
+.content-box .source-buttons { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:.75rem; }
+.content-box #selection:not(:empty) { margin:.5rem 0; }
+.content-box .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:.8rem; margin:1rem 0; }
+.content-box label { display:grid; gap:.3rem; font-size:.83rem; font-weight:670; min-width:0; }
+.content-box input:not([type=file]), .content-box select { min-height:2.45rem; width:100%; padding:.4rem .55rem; border:1px solid var(--line); border-radius:.32rem; color:var(--ink); background:var(--surface); }
+.login-box { max-width:420px; display:grid; gap:.7rem; }
+.login-box button { justify-self:start; }
+.content-heading { display:flex; justify-content:space-between; align-items:center; gap:.75rem; margin-bottom:.32rem; }
+.content-admin #usage { margin-bottom:.68rem; font-variant-numeric:tabular-nums; }
+.queue-item { display:grid; grid-template-columns:minmax(0,1fr) minmax(7rem,10rem); gap:1rem; border-top:1px solid var(--line); padding:.86rem 0; }
+.queue-item strong { font-weight:660; }
+.queue-item p { font-size:.83rem; margin-top:.28rem; overflow-wrap:anywhere; }
+.queue-item .details { display:grid; align-content:start; gap:.25rem; }
+.queue-item progress { width:100%; accent-color:var(--accent); }
+.queue-item .queue-review { grid-column:1/-1; }
+.queue-item summary { cursor:pointer; color:var(--accent-deep); font-weight:640; }
+.queue-item form { margin-top:.7rem; }
+.queue-item .review-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr)); gap:.6rem; margin-bottom:.6rem; }
+.content-admin .failure { color:var(--negative); }
+@media (max-width:480px) {
+  .content-admin .page-head { align-items:start; flex-wrap:wrap; }
+  .queue-item { grid-template-columns:1fr; gap:.4rem; }
+}
