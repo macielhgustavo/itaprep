@@ -7,7 +7,8 @@ export function vercelStore(token){
   const options={access:'private',token};
   return {
     async load(){
-      const result=await get(registry,{...options,useCache:false});
+      // Conditional writes require the stored object's ETag, not the compressed response's ETag.
+      const result=await get(registry,{...options,useCache:false,headers:{'Accept-Encoding':'identity'}});
       return result?{records:(await new Response(result.stream).json()).records,etag:result.blob.etag}:{records:[],etag:null};
     },
     async save(records,etag){
