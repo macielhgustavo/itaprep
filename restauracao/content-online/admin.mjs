@@ -116,7 +116,18 @@ function draw(){
         label.append(input);
         fields.append(label);
       }
-      classify.append(fields,el('button','Salvar vínculo',{type:'submit'}));
+      const actions=el('div','',{className:'actions'});
+      actions.append(el('button',row.status==='review'?'Publicar na biblioteca':'Salvar vínculo',{type:'submit'}));
+      if(row.status==='ready'){
+        const hide=el('button','Ocultar da biblioteca',{type:'button'});
+        hide.onclick=()=>task(async()=>{
+          remember((await api('unpublish',{id:row.id})).record);
+          draw();
+          report('Material oculto da biblioteca. O arquivo continua na fila.');
+        });
+        actions.append(hide);
+      }
+      classify.append(fields,actions);
       classify.onsubmit=event=>{
         event.preventDefault();
         task(async()=>{

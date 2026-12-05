@@ -153,6 +153,9 @@ test('unclassified PDFs require review before publication and attach as protecte
   const response=await call(api,'media',{cookie,id:pdf.id});
   assert.equal(response.headers.get('content-type'),'application/pdf');
   assert.match(response.headers.get('content-disposition'),/^attachment/);
+  const hidden=await call(api,'unpublish',{cookie,body:{id:pdf.id}});
+  assert.equal((await hidden.json()).record.status,'review');
+  assert.equal((await call(api,'media',{cookie,id:pdf.id})).status,404);
 });
 
 test('rejects unconfirmed permission, oversized reservations and corrupted videos',async()=>{

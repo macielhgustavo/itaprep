@@ -8,7 +8,7 @@ A versão web do BBF oferece a central em **Meu acervo → Central de importaç�
 2. Selecione vídeos MP4/WebM ou PDFs autorizados. Para o Telegram, selecione a pasta de uma exportação JSON individual feita pelo Telegram Desktop. A central seleciona a mídia referenciada no manifesto.
 3. Confira a permissão e ajuste os metadados do lote. O BBF identifica assuntos reconhecidos no currículo, detecta descritores de curso, professor e módulo quando aparecem no nome e usa o título da exportação como sugestão de curso.
 4. Envie os materiais. Após fechar a aba, selecione os mesmos arquivos para retomar. A central confere o SHA-256 e continua pelas partes ainda pendentes. Uma parte interrompida durante o envio é repetida.
-5. Materiais verificados com assunto reconhecido entram na biblioteca. Nos demais, escolha **Vincular ao currículo**. Abra uma aula no assunto correspondente ou priorize seu curso pelo cronograma.
+5. Materiais verificados com assunto reconhecido entram na biblioteca. Nos demais, escolha **Vincular ao currículo**. Abra uma aula no assunto correspondente ou priorize seu curso pelo cronograma. Para retirar um material do catálogo, abra **Editar classificação** e selecione **Ocultar da biblioteca**. O arquivo continua na fila para revisão.
 
 O Telegram Web pode oferecer downloads individuais no visualizador. A central usa arquivos disponibilizados pelos controles oficiais ou pelo produtor. Uma exportação de conversa precisa incluir seu manifesto JSON e a mídia.
 

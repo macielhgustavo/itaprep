@@ -225,6 +225,16 @@ export function contentApi({store,secret,clock=Date.now}){
         return json({record:publicRow(record)});
       }
       if(action==='finish') return json({record:publicRow(await finish(store,input.id))});
+      if(action==='unpublish'){
+        const record=await update(store,records=>{
+          const row=identify(records,input.id);
+          if(row.status==='review') return {value:row};
+          if(row.status!=='ready') fail(409,'Este material ainda não está disponível.');
+          row.status='review';
+          return {write:true,value:row};
+        });
+        return json({record:publicRow(record)});
+      }
       if(action==='classify'){
         if(!allowedTopic(input.node)) return reject(400,'Selecione um assunto do currículo.');
         const record=await update(store,records=>{
