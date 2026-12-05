@@ -1,5 +1,6 @@
-import { createSHA256 } from 'hash-wasm';
 import { uploadPart } from '@vercel/blob/client';
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex } from '@noble/hashes/utils';
 
 const $=selector=>document.querySelector(selector);
 const form=$('#import-form');
@@ -173,12 +174,12 @@ function duration(file){
 }
 
 async function digest(file,signal){
-  const hash=await createSHA256();
+  const hash=sha256.create();
   for(let offset=0;offset<file.size;offset+=miB){
     signal.throwIfAborted();
     hash.update(new Uint8Array(await file.slice(offset,offset+miB).arrayBuffer()));
   }
-  return hash.digest();
+  return bytesToHex(hash.digest());
 }
 
 async function send({file,title},metadata,signal){

@@ -45,3 +45,5 @@ A capacidade do lote real depende do tamanho dos arquivos. A cota local da centr
 ## Validação
 
 O comando npm test na raiz executa as regressões e os testes da central. Os testes novos criam MP4 com FFmpeg, usam um armazenamento controlado e verificam autenticação e expiração, bloqueio de origem divergente, retomada após reiniciar a API, deduplicação, classificação, leitura por intervalo, associação de PDF e inclusão no cronograma. O comando npm run build em restauracao valida os fragmentos e compila o painel. A validação com o armazenamento da Vercel depende de um bucket privado ativo.
+
+Na homologação, os 61 testes automatizados passaram. Um teste em Chromium com viewport móvel e a mesma política CSP da produção enviou um MP4 próprio em duas partes. O teste pausou a transferência, recarregou a página, selecionou o mesmo arquivo e confirmou que só a parte pendente foi enviada. O player reproduziu a aula pelo vínculo curricular. Após sair da biblioteca, o endpoint de mídia devolveu 401. No Chromium, as operações do provedor usaram armazenamento controlado para o teste.
